@@ -1,2 +1,2 @@
-# auction_project
-senior project
+# Auction_Project
+Senior Project
