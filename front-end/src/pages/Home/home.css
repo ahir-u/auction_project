@@ -1,0 +1,129 @@
+/* Header Layout */
+#header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+  }
+  
+  .header-left .logo {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 1.333rem;
+    color: var(--text-h);
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  
+  .header-center {
+    flex: 1;
+    max-width: 480px;
+    margin: 0 16px;
+  }
+  
+  .search-bar {
+    display: flex;
+    align-items: center;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  
+  .search-icon {
+    width: 18px;
+    height: 18px;
+    stroke: var(--text);
+  }
+  
+  .search-bar input {
+    border: none;
+    background: transparent;
+    color: var(--text);
+    outline: none;
+    width: 100%;
+    font-family: var(--sans);
+    font-size: 0.95rem;
+  }
+  
+  .header-right {
+    display: flex;
+    gap: 12px;
+  }
+  
+  .btn {
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-family: var(--sans);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s;
+  }
+  
+  .btn-secondary {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  
+  .btn-primary {
+    background: var(--accent);
+    border: 1px solid var(--accent);
+    color: #fff;
+  }
+  
+  .btn:hover {
+    opacity: 0.85;
+  }
+  
+  /* Dashboard Grid */
+  #dashboard {
+    padding: 40px 24px;
+    text-align: left;
+  }
+  
+  .dashboard-header {
+    margin-bottom: 24px;
+  }
+  
+  .category-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+  }
+  
+  .category-card {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    transition: border-color 0.2s, transform 0.2s;
+    cursor: pointer;
+  }
+  
+  .category-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+  }
+  
+  .category-icon {
+    font-size: 1.8rem;
+    display: block;
+    margin-bottom: 8px;
+  }
+  
+  .category-card h3 {
+    margin: 0 0 4px;
+    font-size: 1.2rem;
+  }
+  
+  .category-card p {
+    font-size: 0.85rem;
+    color: var(--text);
+  }
