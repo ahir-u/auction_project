@@ -1,21 +1,25 @@
+@import url("https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&display=swap");
+
 :root {
   --text: #f3e9df;
   --text-h: #ffffff;
   --bg: #0d0905;
+  --primary: #dbc56b;
+  --secondary: #2c3776;
+  --accent: #bb4ebd;
   --border: #2c3776;
   --code-bg: #16120e;
-  --accent: #bb4ebd;
-  --accent-bg: rgba(187, 78, 189, 0.1);
+  --accent-bg: rgba(187, 78, 189, 0.15);
   --accent-border: rgba(187, 78, 189, 0.5);
-  --social-bg: rgba(44, 55, 118, 0.2);
+  --social-bg: rgba(44, 55, 118, 0.3);
   --shadow:
-    rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0,c 0, 0.25) 0 4px 6px -2px;
+    rgba(0, 0, 0, 0.6) 0 10px 15px -3px, rgba(0, 0, 0, 0.4) 0 4px 6px -2px;
 
-  --sans: 'Ruwudu', system-ui, sans-serif;
-  --heading: 'Ruwudu', system-ui, sans-serif;
+  --sans: 'Libre Baskerville', Georgia, serif;
+  --heading: 'Libre Baskerville', Georgia, serif;
   --mono: ui-monospace, Consolas, monospace;
 
-  font-size: 100%; /* 16px */
+  font-size: 80%; /* 16px */
   font-family: var(--sans);
   font-weight: 400;
   line-height: 145%;
@@ -33,49 +37,21 @@
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #f3e9df;
-    --text-h: #ffffff;
-    --bg: #0d0905;
-    --border: #2c3776;
-    --code-bg: #16120e;
-    --accent: #bb4ebd;
-    --accent-bg: rgba(187, 78, 189, 0.15);
-    --accent-border: rgba(187, 78, 189, 0.5);
-    --social-bg: rgba(44, 55, 118, 0.3);
-    --shadow:
-      rgba(0, 0, 0, 0.6) 0 10px 15px -3px, rgba(0, 0, 0, 0.4) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
 body {
   margin: 0;
   font-family: var(--sans);
   font-weight: 400;
 }
 
+/* Full width: each section controls its own max-width (see .container in Navbar.css) */
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
   min-height: 100svh;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
 }
 
-h1,
-h2,
-h3,
-h4,
-h5 {
+h1, h2, h3, h4, h5 {
   font-family: var(--heading);
   font-weight: 700;
   color: var(--text-h);
@@ -106,19 +82,13 @@ h4 { font-size: 1.777rem; /* 28.48px */ }
 h5 { font-size: 1.333rem; /* 21.28px */ }
 small { font-size: 0.750rem; /* 12px */ }
 
-p {
-  margin: 0;
-}
+p { margin: 0; }
 
-code,
-.counter {
+code {
   font-family: var(--mono);
   display: inline-flex;
   border-radius: 4px;
   color: var(--text-h);
-}
-
-code {
   font-size: 15px;
   line-height: 135%;
   padding: 4px 8px;

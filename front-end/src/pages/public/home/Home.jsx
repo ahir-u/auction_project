@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import Navbar from '../../components/Navbar'
-import './home.css'
+import Navbar from '../../../components/layout/Navbar'
+import './Home.css'
 
 
 

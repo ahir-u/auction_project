@@ -1,0 +1,181 @@
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.container {
+  width: 100%;
+  max-width: 1126px;
+  margin: 0 auto;
+  padding: 0 24px;
+  box-sizing: border-box;
+}
+
+/* ---------- top row ---------- */
+.navbar__top {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.navbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--primary);
+  font-family: var(--heading);
+  font-weight: 700;
+  font-size: 1.333rem;
+  flex-shrink: 0;
+}
+
+.navbar__logo {
+  height: 36px;
+  width: auto;
+}
+
+/* ---------- search ---------- */
+.navbar__search {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+
+.navbar__search input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 16px;
+  font: inherit;
+  color: var(--text);
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  outline: none;
+}
+
+.navbar__search input::placeholder {
+  color: rgba(243, 233, 223, 0.5);
+}
+
+.navbar__search input:focus {
+  border-color: var(--primary);
+}
+
+.navbar__search button {
+  padding: 0 20px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--bg);
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: 0 8px 8px 0;
+  cursor: pointer;
+}
+
+.navbar__search button:hover {
+  filter: brightness(1.1);
+}
+
+/* ---------- buttons ---------- */
+.navbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.btn {
+  padding: 9px 18px;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: 700;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.btn--ghost {
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btn--ghost:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.btn--primary {
+  color: var(--bg);
+  background: var(--primary);
+  border: 1px solid var(--primary);
+}
+
+.btn--primary:hover {
+  filter: brightness(1.1);
+}
+
+/* ---------- categories row ---------- */
+.navbar__categories {
+  border-top: 1px solid var(--border);
+  background: var(--code-bg);
+}
+
+.navbar__categories ul {
+  display: flex;
+  justify-content: center;   /* centers the row */
+  gap: 32px;
+  list-style: none;
+  margin: 0 auto;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.navbar__categories a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.95rem;
+  padding-bottom: 2px;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.navbar__categories a:hover {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+.navbar__categories a.navbar__highlight {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.navbar__categories a.navbar__highlight:hover {
+  border-bottom-color: var(--accent);
+}
+
+/* ---------- mobile ---------- */
+@media (max-width: 720px) {
+  .navbar__top {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .navbar__brand { order: 1; }
+  .navbar__actions { order: 2; margin-left: auto; }
+  .navbar__search { order: 3; flex-basis: 100%; }
+
+  /* centered rows get clipped on the left when they scroll, so start-align here */
+  .navbar__categories ul {
+    justify-content: flex-start;
+    gap: 24px;
+  }
+}
