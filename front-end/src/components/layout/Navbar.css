@@ -28,7 +28,7 @@
   align-items: center;
   gap: 10px;
   text-decoration: none;
-  color: var(--primary);
+  color: var(--primary-text);
   font-family: var(--heading);
   font-weight: 700;
   font-size: 1.333rem;
@@ -61,7 +61,7 @@
 }
 
 .navbar__search input::placeholder {
-  color: rgba(243, 233, 223, 0.5);
+  color: var(--placeholder);
 }
 
 .navbar__search input:focus {
@@ -72,7 +72,7 @@
   padding: 0 20px;
   font: inherit;
   font-weight: 700;
-  color: var(--bg);
+  color: var(--on-primary);
   background: var(--primary);
   border: 1px solid var(--primary);
   border-radius: 0 8px 8px 0;
@@ -106,17 +106,37 @@
 
 .btn--ghost:hover {
   border-color: var(--primary);
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .btn--primary {
-  color: var(--bg);
+  color: var(--on-primary);
   background: var(--primary);
   border: 1px solid var(--primary);
 }
 
 .btn--primary:hover {
   filter: brightness(1.1);
+}
+
+/* theme switch: same squared style as "Log in" */
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.theme-toggle:hover {
+  color: var(--primary-text);
+  border-color: var(--primary);
 }
 
 /* ---------- categories row ---------- */
@@ -150,17 +170,27 @@
 }
 
 .navbar__categories a:hover {
-  color: var(--primary);
+  color: var(--primary-text);
   border-bottom-color: var(--primary);
 }
 
+/* the page you are on right now */
+.navbar__categories a.is-active {
+  color: var(--primary-text);
+  font-weight: 700;
+  border-bottom-color: var(--primary);
+}
+
+/* "Ending soon" keeps its purple */
 .navbar__categories a.navbar__highlight {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
 }
 
-.navbar__categories a.navbar__highlight:hover {
-  border-bottom-color: var(--accent);
+.navbar__categories a.navbar__highlight:hover,
+.navbar__categories a.navbar__highlight.is-active {
+  color: var(--accent-text);
+  border-bottom-color: var(--accent-text);
 }
 
 /* ---------- mobile ---------- */

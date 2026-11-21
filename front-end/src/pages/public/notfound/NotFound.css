@@ -1,0 +1,36 @@
+.not-found {
+  width: 100%;
+  max-width: 1126px;
+  margin: 0 auto;
+  padding: 96px 24px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.not-found h1 {
+  margin: 0 0 10px;
+  font-size: clamp(2rem, 5vw, 3rem);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.not-found p {
+  margin-bottom: 24px;
+  opacity: 0.8;
+}
+
+.not-found__link {
+  display: inline-block;
+  padding: 11px 24px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--on-primary, #2a1c10);
+  background: var(--primary);
+  border-radius: 999px;
+  transition: filter 0.15s;
+}
+
+.not-found__link:hover {
+  filter: brightness(1.08);
+}
