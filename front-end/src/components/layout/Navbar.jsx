@@ -1,12 +1,15 @@
 import { useState } from "react";
-import { Clock } from "lucide-react";
+import { Clock, Moon, Sun } from "lucide-react";
 import "./Navbar.css";
 import logo from "../../assets/logo_temporary.png";
 import { categories } from "../../constants/categories";
+import { useTheme } from "../../hooks/useTheme";
 
 // Plain <a> tags for now. If you use react-router, swap them for <Link to="...">.
 export default function Navbar() {
   const [query, setQuery] = useState("");
+  const { theme, toggleTheme } = useTheme();
+  const nextTheme = theme === "dark" ? "light" : "dark";
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -35,6 +38,15 @@ export default function Navbar() {
         </form>
 
         <div className="navbar__actions">
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${nextTheme} theme`}
+            title={`Switch to ${nextTheme} theme`}
+          >
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
           <a href="/login" className="btn btn--ghost">Log in</a>
           <a href="/signup" className="btn btn--primary">Sign up</a>
         </div>

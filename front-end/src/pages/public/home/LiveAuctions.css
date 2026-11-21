@@ -1,0 +1,298 @@
+.live {
+  --rotate-time: 7s;
+  max-width: 1126px;
+  margin: 28px auto 0;
+  padding: 0 24px 64px;
+  box-sizing: border-box;
+}
+
+/* ---------- header: title + category tabs ---------- */
+.live__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin-bottom: 22px;
+}
+
+.live__title {
+  margin: 0;
+  font-size: 1.8rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
+.live__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+.live__tab {
+  position: relative;
+  padding: 6px 0;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--text-soft, rgba(243, 233, 223, 0.75));
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.live__tab:hover,
+.live__tab.is-active {
+  color: var(--text-h);
+}
+
+.live__tab.is-active {
+  font-weight: 700;
+}
+
+/* the thin bar that fills while this category is on screen */
+.live__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--primary);
+  transform-origin: left;
+  animation: live-fill var(--rotate-time) linear forwards;
+}
+
+.live:hover .live__bar,
+.live:focus-within .live__bar {
+  animation-play-state: paused;
+}
+
+@keyframes live-fill {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+
+/* ---------- cards + button ---------- */
+.live__row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 28px;
+}
+
+.live__cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.live-card {
+  position: relative;
+  min-width: 0;
+  animation: live-in 0.5s ease both;
+}
+
+.live-card:nth-child(2) { animation-delay: 0.06s; }
+.live-card:nth-child(3) { animation-delay: 0.12s; }
+.live-card:nth-child(4) { animation-delay: 0.18s; }
+
+@keyframes live-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.live-card__link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.live-card__media {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: #f3e9df;
+  border-radius: 12px;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--tint) 60%, #120c07),
+    #120c07
+  );
+}
+
+.live-card__media img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* little "live" label tucked in the bottom-left corner of the picture */
+.live-card__badge {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 7px 10px;
+  font-size: 0.82rem;
+  color: var(--text);
+  background: var(--bg);
+  border-radius: 0 10px 0 0;
+}
+
+.live-card__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e0524f;
+  animation: live-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.35; }
+}
+
+.live-card__title {
+  margin: 12px 0 8px;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.15s;
+}
+
+.live-card__link:hover .live-card__title {
+  color: var(--primary-text, var(--primary));
+}
+
+.live-card__label {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+.live-card__price {
+  display: block;
+  font-family: var(--heading);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-h);
+}
+
+/* heart (watchlist) */
+.live-card__heart {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: #2c3776;
+  background: rgba(255, 255, 255, 0.94);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+
+.live-card__heart:hover {
+  transform: scale(1.08);
+}
+
+.live-card__heart.is-saved svg {
+  fill: currentColor;
+}
+
+/* ---------- the "Explore ..." button ---------- */
+.live__cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 140px;
+  padding: 20px 14px;
+  box-sizing: border-box;
+  text-align: center;
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+  color: var(--on-primary, #2a1c10);
+  background: var(--primary);
+  border-radius: 22px;
+  transition: transform 0.2s, filter 0.2s;
+}
+
+.live__cta:hover,
+.live__cta:focus-visible {
+  transform: translateY(-3px);
+  filter: brightness(1.06);
+  outline: none;
+}
+
+.live__cta-arrow {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(42, 28, 16, 0.12);
+}
+
+/* ---------- smaller screens ---------- */
+@media (max-width: 980px) {
+  .live__row {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+
+  .live__cta {
+    flex-direction: row;
+    justify-content: center;
+    gap: 12px;
+    width: auto;
+    justify-self: start;
+    padding: 12px 22px;
+    border-radius: 999px;
+  }
+}
+
+@media (max-width: 720px) {
+  .live {
+    padding: 0 20px 48px;
+  }
+
+  .live__cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-card,
+  .live-card__dot {
+    animation: none;
+  }
+
+  /* no animation means no auto-switching; the tabs still work by click */
+  .live__bar {
+    animation: none;
+    transform: none;
+    opacity: 0.5;
+  }
+}
