@@ -17,7 +17,7 @@
 
   /* theme tokens (dark values; light values are further down) */
   --primary-text: #dbc56b;          /* gold used as TEXT */
-  --accent-text: #bb4ebd;           /* purple used as TEXT */
+  --accent-text: #c766c9;           /* purple used as TEXT */
   --on-primary: #2a1c10;            /* text on gold buttons */
   --surface: rgba(243, 233, 223, 0.08);
   --surface-hover: rgba(243, 233, 223, 0.12);
@@ -53,29 +53,33 @@
   }
 }
 
-/* ---------- light theme ---------- */
+/* ---------- light theme ----------
+   Crisp and high-contrast: near-white page, deep ink text, and navy as the brand colour
+   (it matches the cat's cloak). No gold here: gold on a light page looks washed out.
+   Because --primary is navy in this theme, every button, underline and link that uses
+   --primary switches automatically. */
 :root[data-theme="light"] {
-  --text: #2a1c10;
-  --text-h: #1a0f06;
-  --bg: #faf4ec;
-  --border: #ddd0bd;
-  --code-bg: #efe6da;
+  --text: #1c1a2e;
+  --text-h: #0e0c1f;
+  --bg: #f5f4fa;
+  --border: #cdcae0;
+  --code-bg: #e9e8f3;
+  --primary: #2c3776;
+  --accent: #9b2fa0;
   --shadow:
-    rgba(70, 42, 12, 0.25) 0 10px 15px -3px, rgba(70, 42, 12, 0.15) 0 4px 6px -2px;
+    rgba(44, 55, 118, 0.22) 0 10px 15px -3px, rgba(44, 55, 118, 0.14) 0 4px 6px -2px;
 
-  --primary-text: #7a5f0e;
-  --accent-text: #9a2f9c;
-  --surface: rgba(42, 28, 16, 0.07);
-  --surface-hover: rgba(42, 28, 16, 0.11);
-  --nav-bg: rgba(250, 244, 236, 0.85);
-  --text-soft: rgba(42, 28, 16, 0.78);
-  --placeholder: rgba(42, 28, 16, 0.5);
-  --ring: rgba(122, 95, 14, 0.55);
-  --glow-1: #f2e0c3;
-  --glow-2: #e9def2;
-  --drop: rgba(70, 42, 12, 0.35);
-  --grain-opacity: 0.05;
-  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .16  0 0 0 0 .11  0 0 0 0 .06  0 0 0 .6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  --primary-text: #2c3776;
+  --accent-text: #9b2fa0;
+  --on-primary: #ffffff;
+  --surface: rgba(44, 55, 118, 0.07);
+  --surface-hover: rgba(44, 55, 118, 0.12);
+  --nav-bg: rgba(245, 244, 250, 0.88);
+  --text-soft: rgba(28, 26, 46, 0.78);
+  --placeholder: rgba(28, 26, 46, 0.65);
+  --ring: rgba(44, 55, 118, 0.45);
+  --drop: rgba(44, 55, 118, 0.28);
+  --grain-opacity: 0;               /* no paper grain on the light page */
   color-scheme: light;
 }
 

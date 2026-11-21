@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { ArrowRight, Heart } from "lucide-react";
 import "./LiveAuctions.css";
 import { categories } from "../../../constants/categories";
@@ -13,7 +14,7 @@ function LiveCard({ item, Icon }) {
 
   return (
     <article className="live-card" style={{ "--tint": item.tint }}>
-      <a href={`/auction/${item.id}`} className="live-card__link">
+      <Link to={`/auction/${item.id}`} className="live-card__link">
         <div className="live-card__media">
           {item.image ? (
             <img src={item.image} alt="" />
@@ -29,7 +30,7 @@ function LiveCard({ item, Icon }) {
         <h3 className="live-card__title">{item.title}</h3>
         <span className="live-card__label">Current bid</span>
         <span className="live-card__price">{money(item.currentBid)}</span>
-      </a>
+      </Link>
 
       {/* separate from the link so clicking the heart doesn't open the auction */}
       <button
@@ -84,12 +85,12 @@ export default function LiveAuctions() {
           ))}
         </div>
 
-        <a href={active.path} className="live__cta">
+        <Link to={active.path} className="live__cta">
           <span>Explore {active.label}</span>
           <span className="live__cta-arrow">
             <ArrowRight size={18} aria-hidden="true" />
           </span>
-        </a>
+        </Link>
       </div>
     </section>
   );
