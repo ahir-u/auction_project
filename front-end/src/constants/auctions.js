@@ -75,3 +75,8 @@ export function getAuctions(categoryId) {
   if (!categoryId) return Object.values(byCategory).flat();
   return byCategory[categoryId] ?? [];
 }
+
+// getAuctionById("dice-1") -> that one auction, or undefined if there isn't one.
+export function getAuctionById(id) {
+  return getAuctions().find((auction) => auction.id === id);
+}
