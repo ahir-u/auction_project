@@ -2,6 +2,20 @@
 
 ## Local development
 
+### Frontend only
+
+Start from the repository root with Node.js 22.12 or newer and npm.
+
+```sh
+cd front-end
+npm ci
+npm run dev
+```
+
+Open the URL printed by Vite, usually http://localhost:5173. The lockfile includes `react-router-dom`, so `npm ci` installs it with the other dependencies. Use the full-stack setup below when you need the Go API or PostgreSQL.
+
+### Full stack with Docker Compose
+
 Run these commands from the repository root with Docker Engine and the Docker Compose plugin. On Windows, enable Docker Desktop integration for Ubuntu and run Compose from WSL2. Keep the checkout on the WSL filesystem and use a WSL-side editor for file watching.
 
 ```sh
@@ -16,7 +30,7 @@ docker compose up -d --build --wait
 curl -fsS http://localhost:5173/api/health
 ```
 
-Open http://localhost:5173. Vite serves the existing frontend and forwards `/api` to Go. The health request returns `{"status":"ok"}`. PostgreSQL and Go listen on the Compose network.
+Open http://localhost:5173. The frontend container runs `npm run dev`, and Vite forwards `/api` to Go. The health request returns `{"status":"ok"}`. PostgreSQL and Go listen on the Compose network.
 
 Edits under `front-end/src/` and `front-end/public/` reach Vite through read-only bind mounts. If the editor fails to trigger updates, set `DEV_WATCH_POLLING=1` in `.env` and run `docker compose up -d frontend`. Rebuild after changes to frontend dependencies, `index.html`, Vite configuration, or Go code.
 
