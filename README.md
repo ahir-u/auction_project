@@ -22,15 +22,18 @@ Run these commands from the repository root with Docker Engine and the Docker Co
 cp -n .env.example .env
 ```
 
-Set `POSTGRES_PASSWORD` in the ignored `.env` to a password used only for local development, then start the stack.
+Set `POSTGRES_PASSWORD` in the ignored `.env` to a password used only for local development. For a new database, apply the [database migrations](#database-migrations) before starting the full stack.
 
 ```sh
 docker compose config --quiet
 docker compose up -d --build --wait
 curl -fsS http://localhost:5173/api/health
+curl -fsS http://localhost:5173/api/ready
 ```
 
-Open http://localhost:5173. The frontend container runs `npm run dev`, and Vite forwards `/api` to Go. The health request returns `{"status":"ok"}`. PostgreSQL and Go listen on the Compose network.
+Open http://localhost:5173. The frontend container runs `npm run dev`, and Vite forwards `/api` to Go. `GET /api/health` reports liveness with HTTP 200 and `{"status":"ok"}`. `GET /api/ready` checks PostgreSQL and returns HTTP 200 with `{"status":"ready"}` or HTTP 503 with `{"status":"not_ready"}`.
+
+Compose waits for PostgreSQL's health check before starting Go. The backend uses `PGHOST=db`, `PGPORT=5432`, and `PGSSLMODE=disable` on the local Compose network. Compose sets `PGDATABASE`, `PGUSER`, and `PGPASSWORD` from `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`. The backend verifies its own connection before serving HTTP and exits with a startup error if verification fails.
 
 Edits under `front-end/src/` and `front-end/public/` reach Vite through read-only bind mounts. If the editor fails to trigger updates, set `DEV_WATCH_POLLING=1` in `.env` and run `docker compose up -d frontend`. Rebuild after changes to frontend dependencies, `index.html`, Vite configuration, or Go code.
 

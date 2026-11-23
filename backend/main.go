@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -23,13 +24,19 @@ func main() {
 }
 
 func serve(ctx context.Context) error {
+	pool, err := openDatabase(ctx)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
 		addr = ":8080"
 	}
 
 	server := &http.Server{
-		Handler:           newHandler(),
+		Handler:           newHandler(pool.Ping),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -55,20 +62,35 @@ func serve(ctx context.Context) error {
 		defer cancel()
 
 		if err := server.Shutdown(shutdownCtx); err != nil {
-			return fmt.Errorf("shut down HTTP server: %w", err)
+			return errors.Join(fmt.Errorf("shut down HTTP server: %w", err), server.Close())
 		}
 		log.Print("HTTP server stopped")
 		return nil
 	}
 }
 
-func newHandler() *http.ServeMux {
+func newHandler(ping func(context.Context) error) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if _, err := io.WriteString(w, `{"status":"ok"}`); err != nil {
-			log.Printf("write health response: %v", err)
+		writeStatus(w, http.StatusOK, `{"status":"ok"}`)
+	})
+	mux.HandleFunc("GET /api/ready", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+
+		if err := ping(ctx); err != nil {
+			writeStatus(w, http.StatusServiceUnavailable, `{"status":"not_ready"}`)
+			return
 		}
+		writeStatus(w, http.StatusOK, `{"status":"ready"}`)
 	})
 	return mux
+}
+
+func writeStatus(w http.ResponseWriter, code int, body string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	if _, err := io.WriteString(w, body); err != nil {
+		log.Printf("write status response: %v", err)
+	}
 }
