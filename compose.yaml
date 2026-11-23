@@ -24,8 +24,17 @@ services:
 
   backend:
     build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
       HTTP_ADDR: "0.0.0.0:8080"
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: "${POSTGRES_DB:?Set POSTGRES_DB in .env}"
+      PGUSER: "${POSTGRES_USER:?Set POSTGRES_USER in .env}"
+      PGPASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      PGSSLMODE: disable
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--max-time", "2", "http://127.0.0.1:8080/api/health"]
       interval: 5s
