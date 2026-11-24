@@ -1,0 +1,17 @@
+.seller-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  font-family: var(--heading);
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: #f3e9df;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--tint) 70%, #120c07),
+    #120c07
+  );
+}

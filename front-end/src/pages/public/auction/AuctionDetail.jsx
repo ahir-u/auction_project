@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Clock, Heart, Sparkles } from "lucide-react";
 import "./AuctionDetail.css";
@@ -10,6 +10,7 @@ import { CURRENCY, formatMoney } from "../../../utils/money";
 import { getBidIncrement, getMinNextBid, buildBidHistory } from "../../../utils/bidding";
 import { formatEndDate, timeAgo } from "../../../utils/time";
 import AuctionCard from "../../../components/auction/AuctionCard";
+import Rating from "../../../components/common/Rating";
 import NotFound from "../notFound/NotFound";
 
 // Reads the address (/auction/dice-1) and finds the auction.
@@ -43,6 +44,11 @@ function AuctionView({ item }) {
   const youLead = bids[0]?.mine === true;
   const quickBids = [minNext, minNext + step * 2, minNext + step * 5];
 
+  const related = useMemo(
+    () => getAuctions(item.category).filter((a) => a.id !== item.id).slice(0, 4),
+    [item.category, item.id]
+  );
+
   useEffect(() => {
     document.title = `${item.title} · Midas Touch`;
   }, [item.title]);
@@ -65,7 +71,6 @@ function AuctionView({ item }) {
     setStatus({ type: "success", text: `Bid placed. You are the highest bidder at ${formatMoney(amount)}.` });
   };
 
-  const related = getAuctions(item.category).filter((a) => a.id !== item.id).slice(0, 4);
 
   return (
     <main className="auction-view">
@@ -105,7 +110,9 @@ function AuctionView({ item }) {
           {category && <span className="auction-view__category">{category.label}</span>}
           <h1 className="auction-view__title">{item.title}</h1>
           <p className="auction-view__sub">
-            {totalBids} {totalBids === 1 ? "bid" : "bids"} · Sold by {details.seller}
+            {totalBids} {totalBids === 1 ? "bid" : "bids"} · Sold by{" "}
+            <Link to={`/sellers/${details.seller.id}`}>{details.seller.name}</Link>{" "}
+            <Rating value={details.seller.rating} count={details.seller.reviewCount} size={13} showValue={false} />
           </p>
 
           <section className="bidbox" aria-label="Place a bid">
@@ -187,7 +194,7 @@ function AuctionView({ item }) {
             <div><dt>Condition</dt><dd>{details.condition}</dd></div>
             <div><dt>Shipping</dt><dd>{details.shipping}</dd></div>
             <div><dt>Ships from</dt><dd>{details.location}</dd></div>
-            <div><dt>Seller</dt><dd>{details.seller}</dd></div>
+            <div><dt>Seller</dt><dd><Link to={`/sellers/${details.seller.id}`}>{details.seller.name}</Link></dd></div>
           </dl>
         </div>
       </div>

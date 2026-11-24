@@ -1,0 +1,280 @@
+.my-auctions__banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+  padding: 12px 18px;
+  font-weight: 700;
+  color: var(--on-primary, #2a1c10);
+  background: var(--primary);
+  border-radius: 12px;
+}
+
+.my-auctions__banner a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.my-auctions__banner button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.my-auctions__banner button:hover {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.my-auctions__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.my-auctions__title {
+  margin: 0;
+  font-size: clamp(2rem, 4.5vw, 2.8rem);
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: 0;
+}
+
+.my-auctions__new {
+  padding: 11px 22px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--on-primary, #2a1c10);
+  background: var(--primary);
+  border-radius: 999px;
+  transition: filter 0.15s;
+}
+
+.my-auctions__new:hover {
+  filter: brightness(1.1);
+}
+
+/* ---------- numbers ---------- */
+.my-auctions__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 24px 0 30px;
+}
+
+.my-auctions__stats div {
+  padding: 16px 18px;
+  background: var(--surface, rgba(243, 233, 223, 0.08));
+  border-radius: 14px;
+}
+
+.my-auctions__stats dt {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+.my-auctions__stats dd {
+  margin: 4px 0 0;
+  font-family: var(--heading);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+/* ---------- tabs ---------- */
+.my-auctions__tabs {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 14px;
+}
+
+.my-auctions__tabs button {
+  padding: 6px 0;
+  font: inherit;
+  color: var(--text-soft, rgba(243, 233, 223, 0.75));
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.my-auctions__tabs button:hover {
+  color: var(--text-h);
+}
+
+.my-auctions__tabs button.is-active {
+  font-weight: 700;
+  color: var(--text-h);
+  border-bottom-color: var(--primary);
+}
+
+/* ---------- rows ---------- */
+.my-auctions__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.my-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1.8fr) minmax(0, 0.8fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+}
+
+.my-row:nth-child(odd) {
+  background: var(--surface, rgba(243, 233, 223, 0.08));
+}
+
+.my-row small {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.8rem;
+  font-weight: 400;
+  opacity: 0.65;
+}
+
+.my-row__thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  color: #f3e9df;
+  border-radius: 10px;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--tint) 60%, #120c07),
+    #120c07
+  );
+}
+
+.my-row__thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.my-row__title {
+  min-width: 0;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.my-row__title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.my-row__title a:hover {
+  color: var(--primary-text, var(--primary));
+}
+
+.my-row__price {
+  font-family: var(--heading);
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.my-row__price small {
+  font-family: var(--sans);
+}
+
+.my-row__status b {
+  font-weight: 700;
+}
+
+.my-row__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.my-row__live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e0524f;
+}
+
+.my-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.my-row__actions a,
+.my-row__actions button {
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--text-soft, rgba(243, 233, 223, 0.85));
+  text-decoration: none;
+  background: var(--surface-hover, rgba(243, 233, 223, 0.12));
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.my-row__actions a:hover,
+.my-row__actions button:hover {
+  color: var(--text-h);
+}
+
+.my-auctions__empty {
+  padding: 48px 0;
+  text-align: center;
+}
+
+.my-auctions__empty p {
+  margin-bottom: 12px;
+  opacity: 0.8;
+}
+
+.my-auctions__empty a {
+  color: var(--primary-text, var(--primary));
+  font-weight: 700;
+}
+
+@media (max-width: 860px) {
+  .my-auctions__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .my-row {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    gap: 6px 14px;
+  }
+
+  .my-row__price,
+  .my-row__status {
+    grid-column: 2;
+  }
+
+  .my-row__actions {
+    grid-column: 3;
+    grid-row: 1 / span 3;
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

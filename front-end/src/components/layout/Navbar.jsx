@@ -53,6 +53,7 @@ export default function Navbar() {
           >
             {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           </button>
+          <Link to="/seller/auctions" className="btn btn--ghost">Sell</Link>
           <Link to="/login" className="btn btn--ghost">Log in</Link>
           <Link to="/signup" className="btn btn--primary">Sign up</Link>
         </div>

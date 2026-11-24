@@ -10,7 +10,7 @@ export function getBidIncrement(currentBid) {
 export const getMinNextBid = (currentBid) => currentBid + getBidIncrement(currentBid);
 
 // Nicknames shown in the bid history. Real users will pick their own when they sign up.
-const BIDDERS = [
+export const NICKNAMES = [
   "NightOwl",
   "InkAndAmber",
   "DustyShelf",
@@ -33,7 +33,7 @@ export function buildBidHistory(item, max = 6) {
   for (let i = 0; i < count; i++) {
     rows.push({
       id: `${item.id}-h${i}`,
-      bidder: pick(BIDDERS, base + i * 7),
+      bidder: pick(NICKNAMES, base + i * 7),
       amount,
       at: now - (i * 41 + 6) * 60000,
       mine: false,

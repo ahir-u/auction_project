@@ -3,6 +3,8 @@
 // in services/auctionService.js; the pages only depend on what it returns.
 import { liveAuctions } from "./liveAuctions";
 import { categories } from "./categories";
+import { getSellerForAuction } from "./sellers";
+import { loadMyAuctions } from "../services/myAuctionsStore";
 
 const MIN = 60 * 1000;
 const now = Date.now();
@@ -70,13 +72,18 @@ const byCategory = Object.fromEntries(
   categories.map((c) => [c.id, [...(liveAuctions[c.id] ?? []).map(withBids), ...(extras[c.id] ?? [])]])
 );
 
-// getAuctions("dice") -> that category's auctions. getAuctions() -> all of them.
+// Everything: the mock auctions plus the ones started on the "Start an auction" page.
+const everything = () => [...Object.values(byCategory).flat(), ...loadMyAuctions()];
+
+// getAuctions("dice") -> that category's LIVE auctions. getAuctions() -> all live ones.
 export function getAuctions(categoryId) {
-  if (!categoryId) return Object.values(byCategory).flat();
-  return byCategory[categoryId] ?? [];
+  const now = Date.now();
+  return everything().filter((a) => a.endsAt > now && (!categoryId || a.category === categoryId));
 }
 
-// getAuctionById("dice-1") -> that one auction, or undefined if there isn't one.
-export function getAuctionById(id) {
-  return getAuctions().find((auction) => auction.id === id);
-}
+// One auction by id, live or ended, or undefined if there isn't one.
+export const getAuctionById = (id) => everything().find((a) => a.id === id);
+
+// Every auction (live and ended) that a seller owns.
+export const getAuctionsBySeller = (sellerId) =>
+  everything().filter((a) => getSellerForAuction(a).id === sellerId);

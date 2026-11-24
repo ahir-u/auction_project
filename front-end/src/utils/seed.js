@@ -3,4 +3,5 @@
 export const seedFrom = (text) =>
   [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
-export const pick = (list, seed) => list[seed % list.length];
+// Safe even when the number is negative (the >> operator can make it so).
+export const pick = (list, seed) => list[((seed % list.length) + list.length) % list.length];

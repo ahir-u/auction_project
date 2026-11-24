@@ -129,6 +129,21 @@
   color: var(--text-soft, rgba(243, 233, 223, 0.8));
 }
 
+.auction-view__sub a {
+  color: var(--primary-text, var(--primary));
+  text-decoration: none;
+}
+
+.auction-view__sub a:hover,
+.auction-view__facts a:hover {
+  text-decoration: underline;
+}
+
+.auction-view__facts a {
+  color: var(--primary-text, var(--primary));
+  text-decoration: none;
+}
+
 /* ---------- bid box ---------- */
 .bidbox {
   margin: 24px 0 26px;
