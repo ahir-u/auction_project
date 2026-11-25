@@ -1,7 +1,7 @@
 # Auction Platform — Database Design and Invariants
 
-**Version:** v0.4, 2026-11-23 (approved design baseline)  
-**Status:** Approved design baseline, pending live PostgreSQL migration/constraint tests; **not applied to a repository or database**.  
+**Version:** v0.5, authentication sessions
+**Baseline:** Team-approved v0.4, 2026-11-23, preserved by migration 000001 and the v0.4 decision log.
 **Scope:** PostgreSQL schema for the Fall English-auction MVP, with documented extension points for Dutch, sealed first-price and Vickrey auctions.
 
 ## 1. Approved choices carried into this draft
@@ -24,7 +24,7 @@
 
 ## 2. Scope and entities
 
-The executable schema contains 13 tables:
+The executable schema contains 14 tables. The first 13 form the v0.4 baseline.
 
 1. `users` — shared credentials, identity, account type, verification and suspension.
 2. `buyer_profiles` — buyer-specific public nickname.
@@ -39,6 +39,7 @@ The executable schema contains 13 tables:
 11. `auction_results` — exactly one result per finalized auction, once inserted.
 12. `auction_events` — append-only lifecycle audit trail.
 13. `notifications` — optional/later-MVP persisted user notifications.
+14. `sessions` — expiring server-side authentication sessions, added in v0.5.
 
 **Not implemented here:** order/checkout/payment flows, shipping, refunds, reserve prices, employee-grant configuration, proxy bids, bidding deposits, real-time infrastructure, format-specific Dutch/sealed rules, and media storage infrastructure. The `format` column recognizes the intended four mechanisms but the initial Go API must **reject every format other than `english`** until its rules are implemented and tested.
 
@@ -63,6 +64,12 @@ Permissions checked by Go:
 | Edit storefront or memberships | Yes | No |
 
 The database's composite foreign key `(listings.created_by_seller_id, listings.storefront_id)` ensures that a listing creator is a member of its owning storefront. Application authorization also checks the seller membership and user/storefront statuses are active. A seller account cannot place bids because `bids.bidder_id` references `buyer_profiles`.
+
+### Authentication sessions (v0.5)
+
+Migration 000002 adds a many-to-one relationship from `sessions` to `users`. Deleting a user cascades to their sessions. Each session has an identity key and a unique 32-byte SHA-256 token digest. The browser holds the random token. PostgreSQL requires finite timestamps with expiration strictly after creation. The application issues sessions for 24 hours and checks expiration on every authenticated request.
+
+The user index supports finding and revoking a user's sessions. The expiration index supports bounded cleanup. Rolling back migration 000002 drops the session table and its indexes, constraints, and identity sequence. Accounts, profiles, storefronts, and auction data remain available at v0.4.
 
 ### Listings and auction attempts
 
