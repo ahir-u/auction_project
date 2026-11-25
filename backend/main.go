@@ -12,6 +12,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/ahir-u/auction_project/backend/internal/auth"
 )
 
 func main() {
@@ -35,8 +37,19 @@ func serve(ctx context.Context) error {
 		addr = ":8080"
 	}
 
+	insecureCookies := os.Getenv("AUTH_ALLOW_INSECURE_COOKIE")
+	if insecureCookies != "" && insecureCookies != "0" && insecureCookies != "1" {
+		return errors.New("AUTH_ALLOW_INSECURE_COOKIE must be 0 or 1")
+	}
+	authService, err := auth.New(pool, insecureCookies == "1")
+	if err != nil {
+		return err
+	}
+	mux := newHandler(pool.Ping)
+	authService.RegisterRoutes(mux)
+
 	server := &http.Server{
-		Handler:           newHandler(pool.Ping),
+		Handler:           auth.ProtectCrossOrigin(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -48,6 +61,17 @@ func serve(ctx context.Context) error {
 		return fmt.Errorf("listen on %s: %w", addr, err)
 	}
 	log.Printf("HTTP server listening on %s", listener.Addr())
+
+	cleanupCtx, cancelCleanup := context.WithCancel(ctx)
+	cleanupDone := make(chan struct{})
+	go func() {
+		defer close(cleanupDone)
+		authService.RunSessionCleanup(cleanupCtx)
+	}()
+	defer func() {
+		cancelCleanup()
+		<-cleanupDone
+	}()
 
 	serveError := make(chan error, 1)
 	go func() {
