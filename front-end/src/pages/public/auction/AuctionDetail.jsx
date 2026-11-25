@@ -10,7 +10,7 @@ import { CURRENCY, formatMoney } from "../../../utils/money";
 import { getBidIncrement, getMinNextBid, buildBidHistory } from "../../../utils/bidding";
 import { formatEndDate, timeAgo } from "../../../utils/time";
 import AuctionCard from "../../../components/auction/AuctionCard";
-import NotFound from "../notFound/NotFound";
+import NotFound from "../notfound/NotFound";
 
 // Reads the address (/auction/dice-1) and finds the auction.
 export default function AuctionDetail() {
