@@ -1,4 +1,4 @@
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import VerificationNotice from "./VerificationNotice";
 import "./Auth.css";
@@ -36,6 +36,9 @@ export default function Account() {
               </>
             )}
           </dl>
+        )}
+        {user?.seller?.membership_active && user.seller.storefront_active && (
+          <div className="auth-footer"><Link to="/seller/listings" className="btn btn--ghost">My listings</Link></div>
         )}
       </section>
     </main>

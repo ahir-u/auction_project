@@ -1,3 +1,6 @@
 /.env
 /.env.*
 !/.env.example
+
+/var/listing-images/
+/backend/var/listing-images/

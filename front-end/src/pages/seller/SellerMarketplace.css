@@ -1,0 +1,218 @@
+.seller-marketplace {
+  flex: 1;
+  width: min(100%, 880px);
+  padding-block: clamp(24px, 5vw, 56px);
+}
+
+.seller-marketplace__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+  padding-bottom: 12px;
+}
+
+.seller-marketplace a {
+  color: var(--primary-text);
+  text-underline-offset: 0.22em;
+}
+
+.seller-marketplace__nav a {
+  color: var(--text-soft);
+  text-decoration: none;
+}
+
+.seller-marketplace__nav a.active {
+  color: var(--primary-text);
+  text-decoration: underline;
+}
+
+.seller-marketplace__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.seller-marketplace__heading h1 {
+  margin: 0;
+}
+
+.seller-marketplace__panel,
+.seller-marketplace__list li {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: clamp(16px, 3vw, 24px);
+  margin-bottom: 16px;
+}
+
+.seller-marketplace__panel h2 {
+  margin-top: 0;
+}
+
+.seller-marketplace__panel h2 span,
+.seller-marketplace__list p,
+.seller-marketplace__upload small {
+  color: var(--text-soft);
+}
+
+.seller-marketplace__fields,
+.seller-marketplace__columns,
+.seller-marketplace__fields label,
+.seller-marketplace__upload {
+  display: grid;
+  gap: 8px;
+}
+
+.seller-marketplace__fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+  gap: 16px;
+}
+
+.seller-marketplace__columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.seller-marketplace :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: var(--code-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.seller-marketplace textarea {
+  resize: vertical;
+}
+
+.seller-marketplace .btn {
+  justify-self: start;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--border);
+}
+
+.seller-marketplace .btn--primary {
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
+.seller-marketplace button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.seller-marketplace :is(input, select, textarea, button, a):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.seller-marketplace__list,
+.seller-marketplace__photos {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.seller-marketplace__list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.seller-marketplace__list li > div {
+  flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}
+
+.seller-marketplace__list h2,
+.seller-marketplace__list p {
+  margin: 0;
+}
+
+.seller-marketplace__list h2 {
+  font-size: 1.15rem;
+}
+
+.seller-marketplace__list img {
+  height: 64px;
+  width: 80px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.seller-marketplace__upload {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  margin-bottom: 16px;
+}
+
+.seller-marketplace__upload input {
+  box-sizing: border-box;
+  width: min(100%, 360px);
+}
+
+.seller-marketplace__photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+}
+
+.seller-marketplace__photos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: var(--code-bg);
+  border-radius: 8px;
+}
+
+.seller-marketplace__photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.seller-marketplace__photo-actions button {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--code-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.seller-marketplace__error {
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  padding: 12px;
+  border-radius: 8px;
+  margin-block: 12px;
+}
+
+.seller-marketplace__error p,
+.seller-marketplace__feedback p {
+  margin-block: 0 8px;
+}
+
+@media (max-width: 520px) {
+  .seller-marketplace__columns {
+    grid-template-columns: 1fr;
+  }
+}

@@ -45,7 +45,7 @@ docker compose logs -f frontend backend db
 
 Use `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` for local SQL. PostgreSQL initializes its user, password, and database on the first start with an empty volume. Later edits to `.env` leave the stored credentials and database in place.
 
-Run `docker compose --profile dev-mail down` to stop and remove the containers. PostgreSQL data stays in the `db_data` named volume for the same Compose project.
+Run `docker compose --profile dev-mail down` to stop and remove the containers. PostgreSQL data and listing photos persist in the `db_data` and `listing_images` named volumes for the same Compose project.
 
 ### Verify an email with Mailpit
 
@@ -54,6 +54,18 @@ The `dev-mail` profile starts Mailpit alongside the app. Register with a fiction
 Mailpit’s inbox binds to `127.0.0.1:8025`. SMTP is available only on the Compose network at `mailpit:1025`. The development settings opt into plaintext SMTP and loopback application links. The app can still start and serve requests if Mailpit is stopped. Registration reports whether SMTP accepted the message, and an unverified user can request a replacement from **Account**.
 
 To switch to an SMTP provider, set `SMTP_HOST`, `MAIL_FROM`, and the provider’s port and credentials. Choose `SMTP_TLS_MODE=starttls` or `implicit`, use an HTTPS `APP_BASE_URL`, and turn off `MAIL_ALLOW_INSECURE_LOCAL` and `AUTH_ALLOW_INSECURE_COOKIE`. Start the application without the `dev-mail` profile. [SMTP configuration and failure behavior](docs/api/authentication.md#smtp-and-mailpit)
+
+### Seller listings
+
+After applying the database migrations, initialize the catalogue categories.
+
+```sh
+docker compose run --rm --build backend /usr/local/bin/auction-backend seed-categories
+```
+
+The seed is safe to repeat and preserves category IDs. Register or log in as a seller, open **Account**, then select **My listings** to manage listings and photos. Storefront owners can update their public profile under **Storefront settings**. The public catalogue still uses fixture auctions.
+
+Compose stores photos in the `listing_images` named volume at the path set by `LISTING_IMAGE_STORAGE_DIR`. See the [marketplace API](docs/api/marketplace.md) for request examples, permissions, photo limits, and storage behavior.
 
 ## Database migrations
 
