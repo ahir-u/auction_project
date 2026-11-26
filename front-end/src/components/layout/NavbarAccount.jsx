@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { dashboardPath } from "../../utils/dashboard";
 
 export default function NavbarAccount() {
-  const { status, logout, restoreSession } = useAuth();
+  const { status, user, logout, restoreSession } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
 
@@ -22,8 +23,12 @@ export default function NavbarAccount() {
   if (status === "loading") return <small role="status">Checking session…</small>;
 
   if (status === "authenticated") {
+    const dashboard = dashboardPath(user);
     return (
       <>
+        {dashboard !== "/account" && (
+          <Link to={dashboard} className="btn btn--ghost">{user.account_type === "seller" ? "Sell" : "Dashboard"}</Link>
+        )}
         <Link to="/account" className="btn btn--ghost">Account</Link>
         <button type="button" className="btn btn--ghost navbar__auth-button" onClick={handleLogout} disabled={loggingOut}>
           {loggingOut ? "Logging out…" : "Log out"}

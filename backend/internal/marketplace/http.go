@@ -1,22 +1,15 @@
 package marketplace
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"log"
-	"mime"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/ahir-u/auction_project/backend/internal/auth"
+	"github.com/ahir-u/auction_project/backend/internal/httpapi"
 	"github.com/ahir-u/auction_project/backend/internal/storage"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -33,18 +26,10 @@ func New(db *pgxpool.Pool, files storage.Store) *Service {
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux, sessions *auth.Service) {
 	public := func(pattern string, handler http.HandlerFunc) {
-		mux.Handle(pattern, withDeadline(handler))
+		mux.Handle(pattern, httpapi.WithDeadline(handler))
 	}
 	seller := func(pattern string, handler http.HandlerFunc) {
-		activeSeller := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			user, _ := auth.UserFromContext(r.Context())
-			if user.Seller == nil || !user.CanAccessStorefront(user.Seller.StorefrontID, auth.Owner, auth.Employee) {
-				writeFailure(w, r, permissionDenied)
-				return
-			}
-			handler(w, r)
-		})
-		mux.Handle(pattern, withDeadline(sessions.Authenticate(auth.RequireAccountType(auth.Seller, activeSeller))))
+		mux.Handle(pattern, SellerHandler(sessions, handler))
 	}
 	public("GET /api/categories", s.getCategories)
 	public("GET /api/storefronts/{id}", s.getStorefront)
@@ -60,82 +45,29 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, sessions *auth.Service) {
 	seller("PUT /api/listings/{id}/images/order", s.reorderImages)
 }
 
-func withDeadline(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 9*time.Second)
-		defer cancel()
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
-}
-
-type problem struct {
-	status  int
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
-
-func (p *problem) Error() string { return p.Message }
+type problem = httpapi.Problem
 
 var (
-	permissionDenied = &problem{403, "permission_denied", "You do not have permission to do that."}
-	notFound         = &problem{404, "not_found", "The requested resource was not found."}
-	listingLocked    = &problem{409, "listing_locked", "Listings with an active auction or a reserved or sold lot cannot be changed."}
-	listingInUse     = &problem{409, "listing_in_use", "The listing has auction history or another protected dependency."}
-	invalidCategory  = &problem{400, "invalid_category", "Choose an existing category."}
-	bodyTooLarge     = &problem{413, "body_too_large", "The request body is too large."}
+	permissionDenied = httpapi.PermissionDenied
+	notFound         = httpapi.NotFound
+	bodyTooLarge     = httpapi.BodyTooLarge
+	listingLocked    = &problem{Status: 409, Code: "listing_locked", Message: "Listings with an active auction or a reserved or sold lot cannot be changed."}
+	listingInUse     = &problem{Status: 409, Code: "listing_in_use", Message: "The listing has auction history or another protected dependency."}
+	invalidCategory  = &problem{Status: 400, Code: "invalid_category", Message: "Choose an existing category."}
 )
 
-func invalid(message string) *problem { return &problem{400, "invalid_request", message} }
+func invalid(message string) *problem { return httpapi.Invalid(message) }
 
 func writeFailure(w http.ResponseWriter, r *http.Request, err error) {
-	var failure *problem
-	if !errors.As(err, &failure) {
-		if errors.Is(err, pgx.ErrNoRows) {
-			failure = notFound
-		} else {
-			log.Printf("marketplace: %s failed (%T)", r.Pattern, err)
-			failure = &problem{500, "internal_error", "Something went wrong. Try again shortly."}
-		}
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, failure.status, struct {
-		Error *problem `json:"error"`
-	}{failure})
+	httpapi.WriteFailure(w, r, err)
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(value); err != nil {
-		log.Print("marketplace: response write failed")
-	}
+	httpapi.WriteJSON(w, status, value)
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, value any) error {
-	const maxJSONBody = 64 * 1024
-	badJSON := invalid("Send a single JSON object with supported fields and values.")
-	format, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || format != "application/json" {
-		return badJSON
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJSONBody))
-	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			return bodyTooLarge
-		}
-		return badJSON
-	}
-	first := bytes.TrimSpace(body)
-	if len(first) == 0 || first[0] != '{' || !utf8.Valid(body) {
-		return badJSON
-	}
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(value) != nil || decoder.Decode(new(any)) != io.EOF {
-		return badJSON
-	}
-	return nil
+	return httpapi.ReadJSON(w, r, value)
 }
 
 type field[T any] struct {
@@ -170,22 +102,26 @@ func optionalText(input *string, max int, message string) (*string, error) {
 	return &value, nil
 }
 
-func idString(id int64) string { return strconv.FormatInt(id, 10) }
+func idString(id int64) string { return httpapi.IDString(id) }
 
-func parseID(value string) (int64, bool) {
-	id, err := strconv.ParseInt(value, 10, 64)
-	return id, err == nil && id > 0 && idString(id) == value
-}
+func parseID(value string) (int64, bool) { return httpapi.ParseID(value) }
 
-func pathID(r *http.Request, field string) (int64, error) {
-	if id, ok := parseID(r.PathValue(field)); ok {
-		return id, nil
-	}
-	return 0, notFound
-}
+func pathID(r *http.Request, field string) (int64, error) { return httpapi.PathID(r, field) }
 
 func isForeignKeyError(err error, constraint string) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23503" &&
 		(constraint == "" || pgErr.ConstraintName == constraint)
+}
+
+func SellerHandler(sessions *auth.Service, next http.Handler) http.Handler {
+	activeSeller := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, _ := auth.UserFromContext(r.Context())
+		if user.Seller == nil || !user.CanAccessStorefront(user.Seller.StorefrontID, auth.Owner, auth.Employee) {
+			writeFailure(w, r, permissionDenied)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+	return httpapi.WithDeadline(sessions.Authenticate(auth.RequireAccountType(auth.Seller, activeSeller)))
 }

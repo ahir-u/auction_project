@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { dashboardPath } from "../../utils/dashboard";
 import "./Auth.css";
 
 export default function AuthForm({ mode }) {
-  const { status, login, register } = useAuth();
+  const { status, user, login, register } = useAuth();
   const [accountType, setAccountType] = useState("buyer");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const signingUp = mode === "signup";
   const title = signingUp ? "Create an account" : "Log in";
 
-  if (status === "authenticated") return <Navigate to="/account" replace />;
+  if (status === "authenticated") return <Navigate to={dashboardPath(user)} replace />;
 
   async function handleSubmit(event) {
     event.preventDefault();

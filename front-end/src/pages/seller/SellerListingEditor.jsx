@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { SellerError } from "./SellerMarketplace";
-import { editedFields, useMarketplace, useMarketplaceResource } from "./useMarketplace";
+import { editedFields, useMarketplace, useMarketplaceResource } from "../../hooks/useMarketplace";
 
 const conditions = {
   new: "New",

@@ -101,7 +101,7 @@ const listingView = `SELECT ` + listingFields + `,
 		FROM listing_images i WHERE i.listing_id = l.id), '[]'::jsonb)
 	FROM listings l`
 
-const sellerVisibility = `l.storefront_id = $1 AND ($2 OR l.created_by_seller_id = $3)`
+const SellerListingScope = `l.storefront_id = $1 AND ($2 OR l.created_by_seller_id = $3)`
 
 func listingTargets(l *Listing) []any {
 	return []any{&l.ID, &l.StorefrontID, &l.CreatedBySellerID, &l.CategoryID, &l.Title, &l.Description,
@@ -120,7 +120,7 @@ func scanListingView(row pgx.Row, l *Listing) error {
 
 func (s *Service) getSellerListings(w http.ResponseWriter, r *http.Request) {
 	user, _ := auth.UserFromContext(r.Context())
-	rows, err := s.db.Query(r.Context(), listingView+" WHERE "+sellerVisibility+" ORDER BY l.created_at DESC, l.id DESC",
+	rows, err := s.db.Query(r.Context(), listingView+" WHERE "+SellerListingScope+" ORDER BY l.created_at DESC, l.id DESC",
 		user.Seller.StorefrontID, user.Seller.Role == auth.Owner, user.ID)
 	if err != nil {
 		writeFailure(w, r, err)
@@ -146,7 +146,7 @@ func (s *Service) getListing(w http.ResponseWriter, r *http.Request) {
 	}
 	user, _ := auth.UserFromContext(r.Context())
 	var listing Listing
-	err = scanListingView(s.db.QueryRow(r.Context(), listingView+" WHERE "+sellerVisibility+" AND l.id = $4",
+	err = scanListingView(s.db.QueryRow(r.Context(), listingView+" WHERE "+SellerListingScope+" AND l.id = $4",
 		user.Seller.StorefrontID, user.Seller.Role == auth.Owner, user.ID, id), &listing)
 	if err != nil {
 		writeFailure(w, r, err)
@@ -267,14 +267,19 @@ func (s *Service) deleteListing(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func lockListing(ctx context.Context, tx pgx.Tx, user auth.User, id int64, deleting bool) (Listing, error) {
+func LockSellerListing(ctx context.Context, tx pgx.Tx, user auth.User, id int64) (Listing, error) {
 	var listing Listing
 	role, err := lockSeller(ctx, tx, user, false)
 	if err != nil {
 		return listing, err
 	}
-	err = tx.QueryRow(ctx, "SELECT "+listingFields+" FROM listings l WHERE "+sellerVisibility+" AND l.id = $4 FOR UPDATE OF l",
+	err = tx.QueryRow(ctx, "SELECT "+listingFields+" FROM listings l WHERE "+SellerListingScope+" AND l.id = $4 FOR UPDATE OF l",
 		user.Seller.StorefrontID, role == auth.Owner, user.ID, id).Scan(listingTargets(&listing)...)
+	return listing, err
+}
+
+func lockListing(ctx context.Context, tx pgx.Tx, user auth.User, id int64, deleting bool) (Listing, error) {
+	listing, err := LockSellerListing(ctx, tx, user, id)
 	if err != nil {
 		return listing, err
 	}

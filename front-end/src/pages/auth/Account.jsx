@@ -1,6 +1,7 @@
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import VerificationNotice from "./VerificationNotice";
+import { dashboardPath } from "../../utils/dashboard";
 import "./Auth.css";
 
 export default function Account() {
@@ -37,8 +38,10 @@ export default function Account() {
             )}
           </dl>
         )}
-        {user?.seller?.membership_active && user.seller.storefront_active && (
-          <div className="auth-footer"><Link to="/seller/listings" className="btn btn--ghost">My listings</Link></div>
+        {user && dashboardPath(user) !== "/account" && (
+          <div className="auth-footer">
+            <Link to={dashboardPath(user)} className="btn btn--ghost">Open dashboard</Link>
+          </div>
         )}
       </section>
     </main>

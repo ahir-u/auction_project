@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { SellerError } from "./SellerMarketplace";
-import { editedFields, useMarketplace, useMarketplaceResource } from "./useMarketplace";
+import { editedFields, useMarketplace, useMarketplaceResource } from "../../hooks/useMarketplace";
 
 export default function SellerStorefront() {
   const { user } = useAuth();

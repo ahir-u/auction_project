@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ahir-u/auction_project/backend/internal/auctions"
 	"github.com/ahir-u/auction_project/backend/internal/auth"
 	"github.com/ahir-u/auction_project/backend/internal/mailer"
 	"github.com/ahir-u/auction_project/backend/internal/marketplace"
@@ -94,6 +95,7 @@ func serve(ctx context.Context) error {
 	}
 	defer imageFiles.Close()
 	marketplace.New(pool, imageFiles).RegisterRoutes(mux, authService)
+	auctions.New(pool, imageFiles).RegisterRoutes(mux, authService)
 
 	server := &http.Server{
 		Handler:           auth.ProtectCrossOrigin(mux),

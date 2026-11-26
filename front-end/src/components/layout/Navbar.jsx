@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Clock, LayoutGrid, Moon, Sun } from "lucide-react";
 import "./Navbar.css";
 import NavbarAccount from "./NavbarAccount";
@@ -8,6 +8,7 @@ import { categories } from "../../constants/categories";
 import { useTheme } from "../../hooks/useTheme";
 
 export default function Navbar() {
+  const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const { theme, toggleTheme } = useTheme();
   const nextTheme = theme === "dark" ? "light" : "dark";
@@ -20,9 +21,8 @@ export default function Navbar() {
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (!query.trim()) return;
-    // TODO: navigate to /search?q=... once routing exists
-    console.log("search:", query);
+    const q = query.trim();
+    if (q) navigate(`/auctions?${new URLSearchParams({ q })}`);
   };
 
   return (
@@ -36,6 +36,7 @@ export default function Navbar() {
         <form className="navbar__search" role="search" onSubmit={handleSearch}>
           <input
             type="search"
+            maxLength={120}
             placeholder="Search auctions..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}

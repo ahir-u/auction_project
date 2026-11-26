@@ -1,40 +1,6 @@
-import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
-import { useMarketplaceResource } from "./useMarketplace";
+import { Link, useLocation } from "react-router-dom";
+import { useMarketplaceResource } from "../../hooks/useMarketplace";
 import "./SellerMarketplace.css";
-
-export default function SellerMarketplace() {
-  const { status, user, restoreSession } = useAuth();
-  if (status === "guest") {
-    return <Navigate to="/login" replace />;
-  }
-  if (status === "loading") {
-    return <main className="container seller-marketplace"><p role="status">Checking your session…</p></main>;
-  }
-  if (status === "unavailable") {
-    return <main className="container seller-marketplace"><SellerError message="Could not check your session." retry={restoreSession} /></main>;
-  }
-  const seller = user?.seller;
-  if (user?.account_type !== "seller" || !seller?.membership_active || !seller.storefront_active) {
-    return (
-      <main className="container seller-marketplace">
-        <h1>Seller workspace</h1>
-        <p role="alert">An active seller membership is required.</p>
-        <Link to="/account">Back to account</Link>
-      </main>
-    );
-  }
-
-  return (
-    <main className="container seller-marketplace">
-      <nav className="seller-marketplace__nav" aria-label="Seller">
-        <NavLink to="/seller/listings">My listings</NavLink>
-        {seller.role === "owner" && <NavLink to="/seller/storefront">Storefront settings</NavLink>}
-      </nav>
-      <Outlet key={user.id} />
-    </main>
-  );
-}
 
 export function SellerError({ message, retry }) {
   return (

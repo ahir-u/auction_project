@@ -45,7 +45,7 @@ func (s *Service) getImage(w http.ResponseWriter, r *http.Request) {
 	var key string
 	err = s.db.QueryRow(ctx, `
 		SELECT i.storage_key FROM listing_images i JOIN listings l ON l.id = i.listing_id
-		WHERE `+sellerVisibility+` AND i.id = $4`,
+		WHERE `+SellerListingScope+` AND i.id = $4`,
 		user.Seller.StorefrontID, user.Seller.Role == auth.Owner, user.ID, imageID).Scan(&key)
 	if err != nil {
 		writeFailure(w, r, err)
