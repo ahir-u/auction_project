@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -108,6 +109,9 @@ func (f *fixture) serve(actor, method, path string, value any) *httptest.Respons
 		}
 	}
 	request := httptest.NewRequest(method, path, bytes.NewReader(body))
+	if method == "POST" && path == "/api/auth/register" {
+		request.RemoteAddr = fmt.Sprintf("192.0.2.%d:1234", len(f.cookies)+1)
+	}
 	if value != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
