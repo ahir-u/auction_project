@@ -9,7 +9,7 @@ import (
 )
 
 func TestValidationAndCrossOriginWithoutDatabase(t *testing.T) {
-	service, err := New(nil, false)
+	service, err := New(nil, Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestAttemptLimiterExpiresAndStaysBounded(t *testing.T) {
 }
 
 func TestRateLimitIgnoresClientForwardingHeaders(t *testing.T) {
-	service, err := New(nil, false)
+	service, err := New(nil, Config{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +53,7 @@ func isolatedDatabase(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	for _, migration := range []string{"000001_initial_schema.up.sql", "000002_sessions.up.sql"} {
+	for _, migration := range []string{"000001_initial_schema.up.sql", "000002_sessions.up.sql", "000003_email_verification_tokens.up.sql"} {
 		sql, err := os.ReadFile(filepath.Join("..", "..", "migrations", migration))
 		if err != nil {
 			t.Fatal(err)
@@ -71,7 +72,7 @@ func execSQL(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 
 func testService(t *testing.T, pool *pgxpool.Pool, insecureCookies bool) (*Service, *http.ServeMux) {
 	t.Helper()
-	service, err := New(pool, insecureCookies)
+	service, err := New(pool, Config{InsecureCookies: insecureCookies})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +82,13 @@ func testService(t *testing.T, pool *pgxpool.Pool, insecureCookies bool) (*Servi
 }
 
 func authRequest(handler http.Handler, method, path string, body any, cookie *http.Cookie) *httptest.ResponseRecorder {
-	payload, err := json.Marshal(body)
-	if err != nil {
-		panic(err)
+	var payload []byte
+	if body != nil {
+		var err error
+		payload, err = json.Marshal(body)
+		if err != nil {
+			panic(err)
+		}
 	}
 	req := httptest.NewRequest(method, path, bytes.NewReader(payload))
 	if body != nil {
@@ -166,7 +171,7 @@ func TestBuyerSessionLifecycle(t *testing.T) {
 		t.Fatalf("unexpected stored session or user data: %v", err)
 	}
 	me := requestStatus(t, handler, "GET", "/api/auth/me", nil, first, 200)
-	if me.Body.String() != registered.Body.String() {
+	if !reflect.DeepEqual(responseUser(t, me), user) {
 		t.Fatal("register and me produced different user DTOs")
 	}
 
@@ -184,7 +189,7 @@ func TestBuyerSessionLifecycle(t *testing.T) {
 	rotatedLogin := requestStatus(t, handler, "POST", "/api/auth/login", login, first, 200)
 	rotated := responseCookie(t, rotatedLogin)
 	if first.Value == second.Value || first.Value == rotated.Value || second.Value == rotated.Value ||
-		secondLogin.Body.String() != registered.Body.String() || rotatedLogin.Body.String() != registered.Body.String() {
+		secondLogin.Body.String() != me.Body.String() || rotatedLogin.Body.String() != me.Body.String() {
 		t.Fatal("login must issue independent tokens and return the same user DTO")
 	}
 	requestStatus(t, handler, "GET", "/api/auth/me", nil, first, 401)
@@ -238,7 +243,7 @@ func TestSellerRegistrationAndAuthorization(t *testing.T) {
 	if cookie.Secure {
 		t.Fatal("explicit local cookies must work over HTTP")
 	}
-	if me := requestStatus(t, handler, "GET", "/api/auth/me", nil, cookie, 200); me.Body.String() != registered.Body.String() {
+	if me := requestStatus(t, handler, "GET", "/api/auth/me", nil, cookie, 200); !reflect.DeepEqual(responseUser(t, me), seller) {
 		t.Fatal("seller profile did not persist with matching shape")
 	}
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

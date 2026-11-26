@@ -30,6 +30,14 @@ services:
     environment:
       HTTP_ADDR: "0.0.0.0:8080"
       AUTH_ALLOW_INSECURE_COOKIE: "${AUTH_ALLOW_INSECURE_COOKIE:-0}"
+      MAIL_ALLOW_INSECURE_LOCAL: "${MAIL_ALLOW_INSECURE_LOCAL:-0}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-}"
+      SMTP_USERNAME: "${SMTP_USERNAME:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+      SMTP_TLS_MODE: "${SMTP_TLS_MODE:-}"
+      MAIL_FROM: "${MAIL_FROM:-}"
+      APP_BASE_URL: "${APP_BASE_URL:-}"
       PGHOST: db
       PGPORT: "5432"
       PGDATABASE: "${POSTGRES_DB:?Set POSTGRES_DB in .env}"
@@ -60,6 +68,12 @@ services:
       timeout: 3s
       retries: 12
       start_period: 15s
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    profiles: ["dev-mail"]
+    ports:
+      - "127.0.0.1:8025:8025"
 
   migrate:
     image: migrate/migrate:v4.19.1

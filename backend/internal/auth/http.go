@@ -42,6 +42,8 @@ func (s *Service) RegisterRoutes(router *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.Handle("GET /api/auth/me", s.Authenticate(http.HandlerFunc(handleMe)))
+	mux.HandleFunc("POST /api/auth/verify-email", s.handleVerifyEmail)
+	mux.Handle("POST /api/auth/resend-verification", s.Authenticate(http.HandlerFunc(s.handleResendVerification)))
 	router.Handle("/api/auth/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		ctx, cancel := context.WithTimeout(r.Context(), authTimeout)
@@ -63,7 +65,7 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, session, err := s.register(r.Context(), input, sessionDigest(r))
+	account, err := s.register(r.Context(), input, sessionDigest(r))
 	if err != nil {
 		if writeRegistrationConflict(w, err) {
 			return
@@ -71,8 +73,12 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeAuthFailure(w, "register", err)
 		return
 	}
-	s.setCookie(w, session)
-	writeJSON(w, http.StatusCreated, user)
+	delivery := s.sendVerification(r.Context(), account.user.Email, account.token)
+	s.setCookie(w, account.session)
+	writeJSON(w, http.StatusCreated, struct {
+		User
+		verificationDelivery
+	}{User: account.user, verificationDelivery: delivery})
 }
 
 func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
