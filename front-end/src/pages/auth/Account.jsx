@@ -38,7 +38,10 @@ export default function Account() {
           </dl>
         )}
         {user?.seller?.membership_active && user.seller.storefront_active && (
-          <div className="auth-footer"><Link to="/seller/listings" className="btn btn--ghost">My listings</Link></div>
+          <div className="auth-footer">
+            <Link to="/seller/listings" className="btn btn--ghost">My listings</Link>
+            <Link to="/seller/auctions" className="btn btn--ghost">My auctions</Link>
+          </div>
         )}
       </section>
     </main>

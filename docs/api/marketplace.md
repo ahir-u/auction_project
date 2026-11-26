@@ -37,7 +37,7 @@ With a standalone Go environment, use `go run . seed-categories` from `backend/`
 ]
 ```
 
-Use the returned IDs for writes. The slugs match the frontend fixture filters and navigation.
+Use the returned IDs for writes. The slugs match the frontend category filters and navigation.
 
 ## Storefronts
 
@@ -101,7 +101,7 @@ PATCH accepts any subset of the creation fields and preserves omitted values. Fo
 
 ### Authorization and lifecycle
 
-Owners can manage their storefront's listings, including employee-created listings. Employees can manage listings they created in their current storefront. An active user, membership, and storefront are required. The existing email verification policy applies, so an active unverified seller can use this API. The listing and image detail routes serve the seller workspace. Public auction features will read their own published snapshot data.
+Owners can manage their storefront's listings, including employee-created listings. Employees can manage listings they created in their current storefront. An active user, membership, and storefront are required. The existing email verification policy applies, so an active unverified seller can use this API. The listing and image detail routes serve the seller workspace. Public auction features read their own [published snapshot data](auctions.md).
 
 Every listing and image mutation rechecks the active seller and storefront membership inside the transaction. For an existing listing, the transaction locks its row before checking for an active auction, changing metadata, or changing images. Auction publication and finalization must acquire the listing lock before locking the auction row. A listing with an active auction or a reserved or sold lot is read-only. Deletion also requires zero auctions of any status, including drafts. When deletion is allowed, the transaction explicitly deletes favorites and current image metadata before deleting the listing. Foreign keys protect remaining dependencies. `can_edit` and `can_delete` indicate the last read's lifecycle eligibility. The server rechecks it on write.
 
@@ -155,10 +155,10 @@ Compose mounts the `listing_images` named volume at `LISTING_IMAGE_STORAGE_DIR`,
 
 The backend generates immutable opaque keys with a format extension. It creates files exclusively inside its storage root and stores only keys and ordering metadata in PostgreSQL. The upload writes the file before inserting its metadata and cleans up after an insert failure or a definitive rollback. If the commit acknowledgement is lost, it keeps the file because the image row may already be committed. Deletions unlink eligible files after commit. A crash between operations or an unlink failure can leave an unreferenced file. The upload syncs the file and its directory before committing metadata. Storage failures can still require restoring both stores.
 
-When removing photo metadata from a listing with any published snapshot, the backend retains its files conservatively. A published snapshot freezes the key of each photo it used. A future historical auction handler can authorize the auction, resolve the key from that immutable snapshot, and call the same storage interface without looking up current image metadata. Object storage can use the same keys and replace the local adapter. Copy the files under those keys before switching adapters, including files held for snapshots.
+When removing photo metadata from a listing with any published snapshot, the backend retains its files conservatively. A published snapshot freezes the key of each photo it used. The public auction image handler applies auction visibility, resolves the key from that immutable snapshot, and opens it through the same storage interface. Object storage can use the same keys and replace the local adapter. Copy the files under those keys before switching adapters, including files held for snapshots.
 
 ## Verification
 
 From `backend/`, set `MARKETPLACE_TEST_POSTGRES=1` and the appropriate `PG*` connection settings for a disposable database. Run `go test -race -count=1 ./...`. Marketplace tests apply migrations to isolated temporary schemas and use temporary filesystem roots. Use `AUTH_TEST_POSTGRES=1` to include the existing PostgreSQL authentication tests.
 
-For the browser flow, start the full stack and seed categories. Sign up or log in as a seller, open **Account**, and choose **My listings**. Create a listing, upload two photos, move the second earlier, change the description, and reload. Verify that the order and details persist. Edit the storefront profile and try deleting a photo and an unused listing. In a separate buyer session, visit `/seller/listings` and check that access is refused. Confirm Mailpit email verification and the fixture catalogue using the existing authentication workflow. To verify persistence, recreate only the backend with `docker compose up -d --force-recreate --no-deps --wait backend` and reload a listing with photos.
+For the browser flow, start the full stack and seed categories. Sign up or log in as a seller, open **Account**, and choose **My listings**. Create a listing, upload two photos, move the second earlier, change the description, and reload. Verify that the order and details persist. Edit the storefront profile and try deleting a photo and an unused listing. In a separate buyer session, visit `/seller/listings` and check that access is refused. Confirm Mailpit email verification using the existing authentication workflow and publish an auction to verify its public photos. To verify persistence, recreate only the backend with `docker compose up -d --force-recreate --no-deps --wait backend` and reload a listing with photos.

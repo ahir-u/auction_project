@@ -9,6 +9,8 @@ import VerifyEmail from "./pages/auth/VerifyEmail";
 import AuctionDetail from "./pages/public/auction/AuctionDetail";
 import SellerMarketplace, { SellerListings } from "./pages/seller/SellerMarketplace";
 import SellerListingEditor from "./pages/seller/SellerListingEditor";
+import SellerAuctions from "./pages/seller/SellerAuctions";
+import SellerAuctionEditor from "./pages/seller/SellerAuctionEditor";
 import SellerStorefront from "./pages/seller/SellerStorefront";
 
 export default function App() {
@@ -29,6 +31,9 @@ export default function App() {
             <Route path="listings" element={<SellerListings />} />
             <Route path="listings/new" element={<SellerListingEditor creating />} />
             <Route path="listings/:id" element={<SellerListingEditor />} />
+            <Route path="auctions" element={<SellerAuctions />} />
+            <Route path="auctions/new" element={<SellerAuctionEditor creating />} />
+            <Route path="auctions/:id" element={<SellerAuctionEditor />} />
             <Route path="storefront" element={<SellerStorefront />} />
           </Route>
           <Route path="*" element={<NotFound />} />

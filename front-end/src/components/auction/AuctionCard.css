@@ -130,32 +130,6 @@
   white-space: nowrap;
 }
 
-/* heart (watchlist) */
-.auction-card__heart {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  color: #2c3776;
-  background: rgba(255, 255, 255, 0.94);
-  border: none;
-  border-radius: 50%;
-  cursor: pointer;
-  transition: transform 0.15s;
-}
-
-.auction-card__heart:hover {
-  transform: scale(1.08);
-}
-
-.auction-card__heart.is-saved svg {
-  fill: currentColor;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .auction-card,
   .auction-card__dot {

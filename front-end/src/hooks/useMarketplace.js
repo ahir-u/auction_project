@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../context/AuthContext";
 
 export function useMarketplace() {
   const { refreshSession } = useAuth();
@@ -23,7 +23,9 @@ export function useMarketplace() {
 
     const payload = await response.json().catch(() => null);
     if (!response.ok || payload === null) {
-      throw new Error(payload?.error?.message ?? "Marketplace is temporarily unavailable. Try again shortly.");
+      const error = new Error(payload?.error?.message ?? "Marketplace is temporarily unavailable. Try again shortly.");
+      error.status = response.status;
+      throw error;
     }
     return payload;
   }, [refreshSession]);
@@ -33,16 +35,17 @@ export function useMarketplaceResource(path) {
   const request = useMarketplace();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(null);
+  const retry = useCallback(() => setAttempt((count) => count + 1), []);
 
   useEffect(() => {
     if (!path) return;
     const abort = new AbortController();
     request(path, { signal: abort.signal }).then(
       (data) => {
-        if (!abort.signal.aborted) setResult({ path, attempt, data });
+        if (!abort.signal.aborted) setResult({ path, attempt, data, receivedAt: performance.now() });
       },
       (error) => {
-        if (!abort.signal.aborted) setResult({ path, attempt, error: error.message });
+        if (!abort.signal.aborted) setResult({ path, attempt, error: error.message, status: error.status });
       },
     );
     return () => abort.abort();
@@ -53,7 +56,9 @@ export function useMarketplaceResource(path) {
     data: current?.data,
     error: current?.error,
     loading: path !== null && !current,
-    retry: () => setAttempt((count) => count + 1),
+    receivedAt: current?.receivedAt,
+    status: current?.status,
+    retry,
   };
 }
 

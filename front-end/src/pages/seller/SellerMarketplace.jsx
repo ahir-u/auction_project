@@ -1,6 +1,6 @@
 import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { useMarketplaceResource } from "./useMarketplace";
+import { useMarketplaceResource } from "../../hooks/useMarketplace";
 import "./SellerMarketplace.css";
 
 export default function SellerMarketplace() {
@@ -29,6 +29,7 @@ export default function SellerMarketplace() {
     <main className="container seller-marketplace">
       <nav className="seller-marketplace__nav" aria-label="Seller">
         <NavLink to="/seller/listings">My listings</NavLink>
+        <NavLink to="/seller/auctions">My auctions</NavLink>
         {seller.role === "owner" && <NavLink to="/seller/storefront">Storefront settings</NavLink>}
       </nav>
       <Outlet key={user.id} />

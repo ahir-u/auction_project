@@ -1,4 +1,20 @@
-// One place to change the currency for the whole site.
-export const CURRENCY = "$";
+export function formatCents(cents, currency = "USD") {
+  const value = BigInt(cents);
+  const fraction = String(value % 100n).padStart(2, "0");
+  return new Intl.NumberFormat("en-US", { style: "currency", currency })
+    .formatToParts(value / 100n)
+    .map((part) => part.type === "fraction" ? fraction : part.value)
+    .join("");
+}
 
-export const formatMoney = (amount) => `${CURRENCY}${amount.toLocaleString()}`;
+export function centsInput(cents) {
+  const value = BigInt(cents);
+  return `${value / 100n}.${String(value % 100n).padStart(2, "0")}`;
+}
+
+export function parseTermCents(input) {
+  const match = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(input.trim());
+  if (!match) return null;
+  const cents = BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
+  return cents >= 1n && cents <= 100_000_000n ? Number(cents) : null;
+}

@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import "./NotFound.css";
 
-// Catch-all for any address that has no page yet (this includes /auction/:id for now).
 export default function NotFound() {
   return (
     <main className="not-found">

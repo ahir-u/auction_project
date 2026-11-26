@@ -12,7 +12,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite, usually http://localhost:5173. The lockfile includes `react-router-dom`, so `npm ci` installs it with the other dependencies. Use the full-stack setup below when you need the Go API or PostgreSQL.
+Open the URL printed by Vite, usually http://localhost:5173. The lockfile includes `react-router-dom`, so `npm ci` installs it with the other dependencies. Live marketplace data and seller actions require the Go API and PostgreSQL. Use the full-stack setup below, or start Vite with `API_PROXY_TARGET=http://localhost:8080 npm run dev` against a standalone backend.
 
 ### Full stack with Docker Compose
 
@@ -55,7 +55,7 @@ Mailpit’s inbox binds to `127.0.0.1:8025`. SMTP is available only on the Compo
 
 To switch to an SMTP provider, set `SMTP_HOST`, `MAIL_FROM`, and the provider’s port and credentials. Choose `SMTP_TLS_MODE=starttls` or `implicit`, use an HTTPS `APP_BASE_URL`, and turn off `MAIL_ALLOW_INSECURE_LOCAL` and `AUTH_ALLOW_INSECURE_COOKIE`. Start the application without the `dev-mail` profile. [SMTP configuration and failure behavior](docs/api/authentication.md#smtp-and-mailpit)
 
-### Seller listings
+### Seller listings and auctions
 
 After applying the database migrations, initialize the catalogue categories.
 
@@ -63,9 +63,9 @@ After applying the database migrations, initialize the catalogue categories.
 docker compose run --rm --build backend /usr/local/bin/auction-backend seed-categories
 ```
 
-The seed is safe to repeat and preserves category IDs. Register or log in as a seller, open **Account**, then select **My listings** to manage listings and photos. Storefront owners can update their public profile under **Storefront settings**. The public catalogue still uses fixture auctions.
+The seed is safe to repeat and preserves category IDs. Register or log in as a seller, open **Account**, then select **My listings** to manage listings and photos. Storefront owners can update their public profile under **Storefront settings**. Use **My auctions** to configure, preview and publish English auctions. The public catalogue reads live data from PostgreSQL. An empty database shows no live auctions.
 
-Compose stores photos in the `listing_images` named volume at the path set by `LISTING_IMAGE_STORAGE_DIR`. See the [marketplace API](docs/api/marketplace.md) for request examples, permissions, photo limits, and storage behavior.
+Compose stores photos in the `listing_images` named volume at the path set by `LISTING_IMAGE_STORAGE_DIR`. See the [marketplace API](docs/api/marketplace.md) for listing permissions and photo storage. The [auctions API](docs/api/auctions.md) covers publication, cancellation, catalogue filters, image history and the temporary expiry behavior.
 
 ## Database migrations
 
