@@ -11,17 +11,21 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ahir-u/auction_project/backend/internal/auth"
+	"github.com/ahir-u/auction_project/backend/internal/storage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type marketFixture struct {
-	t       *testing.T
-	db      *pgxpool.Pool
-	mux     *http.ServeMux
-	cookies map[string]*http.Cookie
+	t         *testing.T
+	db        *pgxpool.Pool
+	mux       *http.ServeMux
+	cookies   map[string]*http.Cookie
+	files     *storage.Local
+	directory string
 }
 
 func isolatedMarketDB(t *testing.T) *pgxpool.Pool {
@@ -41,13 +45,14 @@ func isolatedMarketDB(t *testing.T) *pgxpool.Pool {
 	t.Cleanup(func() { execMarketSQL(t, admin, "DROP SCHEMA "+identifier+" CASCADE") })
 	config := admin.Config()
 	config.ConnConfig.RuntimeParams["search_path"] = schema
+	config.ConnConfig.RuntimeParams["application_name"] = schema
 	db, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
 	paths, err := filepath.Glob("../../migrations/*.up.sql")
-	if err != nil || len(paths) != 3 {
+	if err != nil || len(paths) == 0 {
 		t.Fatalf("find migrations: %v %v", paths, err)
 	}
 	for _, path := range paths {
@@ -76,11 +81,26 @@ func newMarketFixture(t *testing.T) *marketFixture {
 	}
 	mux := http.NewServeMux()
 	service.RegisterRoutes(mux)
-	New(db).RegisterRoutes(mux, service)
-	return &marketFixture{t, db, mux, make(map[string]*http.Cookie)}
+	directory := t.TempDir()
+	files, err := storage.NewLocal(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { files.Close() })
+	New(db, files).RegisterRoutes(mux, service)
+	return &marketFixture{t: t, db: db, mux: mux, cookies: make(map[string]*http.Cookie), files: files, directory: directory}
 }
 
 func (f *marketFixture) request(actor, method, path string, body any, status int) *httptest.ResponseRecorder {
+	f.t.Helper()
+	res := f.serve(actor, method, path, body)
+	if res.Code != status {
+		f.t.Fatalf("%s %s as %q: got %d, want %d (%s)", method, path, actor, res.Code, status, res.Body)
+	}
+	return res
+}
+
+func (f *marketFixture) serve(actor, method, path string, body any) *httptest.ResponseRecorder {
 	f.t.Helper()
 	var payload []byte
 	if body != nil {
@@ -99,9 +119,6 @@ func (f *marketFixture) request(actor, method, path string, body any, status int
 	}
 	res := httptest.NewRecorder()
 	f.mux.ServeHTTP(res, req)
-	if res.Code != status {
-		f.t.Fatalf("%s %s as %q: got %d, want %d (%s)", method, path, actor, res.Code, status, res.Body)
-	}
 	return res
 }
 
@@ -268,4 +285,93 @@ func TestStorefrontPublicViewAndOwnerEdit(t *testing.T) {
 	execMarketSQL(t, f.db, "UPDATE storefronts SET status = 'suspended' WHERE id = $1", owner.Seller.StorefrontID)
 	f.request("", "GET", path, nil, 404)
 	f.request("owner", "PATCH", path, edit, 403)
+}
+
+func TestListingEditChecksAuctionAfterLock(t *testing.T) {
+	f := newMarketFixture(t)
+	f.register("owner", "seller")
+	listing, path := f.createTestListing("owner")
+	ctx := t.Context()
+	publish, err := f.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publish.Rollback(ctx)
+	if _, err := publish.Exec(ctx, "SELECT id FROM listings WHERE id = $1 FOR UPDATE", listing.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := publish.Exec(ctx, `
+		INSERT INTO auctions (listing_id, status, starting_price_cents, minimum_increment_cents, duration_seconds,
+			starts_at, ends_at, listing_snapshot)
+		VALUES ($1, 'active', 100, 1, 3600, now(), now() + interval '1 hour', '{"version":1}')`, listing.ID); err != nil {
+		t.Fatal(err)
+	}
+	response := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		response <- f.serve("owner", "PATCH", path, map[string]any{"title": "Should never be saved"})
+	}()
+	waitForDatabaseLock(t, f.db, "FOR UPDATE OF l")
+	if err := publish.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	requireStatus(t, <-response, 409)
+	current := marketResponse[Listing](t, f.request("owner", "GET", path, nil, 200))
+	if current.Title != listing.Title {
+		t.Fatalf("listing changed after publication: %+v", current)
+	}
+}
+
+func TestListingCreateRechecksMembershipAfterLockWait(t *testing.T) {
+	f := newMarketFixture(t)
+	owner := f.register("owner", "seller")
+	input := f.listingInput()
+	ctx := t.Context()
+	revoke, err := f.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer revoke.Rollback(ctx)
+	if _, err := revoke.Exec(ctx, "UPDATE seller_profiles SET membership_status = 'disabled' WHERE user_id = $1", owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	response := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		response <- f.serve("owner", "POST", "/api/listings", input)
+	}()
+	waitForDatabaseLock(t, f.db, "FOR SHARE OF u, sp, sf")
+	if err := revoke.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	requireStatus(t, <-response, 403)
+	var created int
+	if err := f.db.QueryRow(ctx, "SELECT count(*) FROM listings").Scan(&created); err != nil || created != 0 {
+		t.Fatalf("inactive member created listings: count=%d, err=%v", created, err)
+	}
+}
+
+func waitForDatabaseLock(t *testing.T, db *pgxpool.Pool, fragment string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(15 * time.Millisecond)
+	defer ticker.Stop()
+	applicationName := db.Config().ConnConfig.RuntimeParams["application_name"]
+	for {
+		var waiting bool
+		err := db.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+				WHERE application_name = $1 AND wait_event_type = 'Lock' AND strpos(query, $2) > 0)`,
+			applicationName, fragment).Scan(&waiting)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("query never waited for lock: %s", fragment)
+		case <-ticker.C:
+		}
+	}
 }

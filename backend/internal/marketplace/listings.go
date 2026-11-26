@@ -11,20 +11,21 @@ import (
 )
 
 type Listing struct {
-	ID                int64     `json:"id,string"`
-	StorefrontID      int64     `json:"storefront_id,string"`
-	CreatedBySellerID int64     `json:"created_by_seller_id,string"`
-	CategoryID        int64     `json:"category_id,string"`
-	Title             string    `json:"title"`
-	Description       string    `json:"description"`
-	ItemCondition     string    `json:"item_condition"`
-	IsBundle          bool      `json:"is_bundle"`
-	City              *string   `json:"city"`
-	SaleState         string    `json:"sale_state"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
-	CanEdit           bool      `json:"can_edit"`
-	CanDelete         bool      `json:"can_delete"`
+	ID                int64          `json:"id,string"`
+	StorefrontID      int64          `json:"storefront_id,string"`
+	CreatedBySellerID int64          `json:"created_by_seller_id,string"`
+	CategoryID        int64          `json:"category_id,string"`
+	Title             string         `json:"title"`
+	Description       string         `json:"description"`
+	ItemCondition     string         `json:"item_condition"`
+	IsBundle          bool           `json:"is_bundle"`
+	City              *string        `json:"city"`
+	SaleState         string         `json:"sale_state"`
+	CreatedAt         time.Time      `json:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at"`
+	CanEdit           bool           `json:"can_edit"`
+	CanDelete         bool           `json:"can_delete"`
+	Images            []ListingImage `json:"images"`
 }
 
 type listingPatch struct {
@@ -95,7 +96,9 @@ const listingFields = `
 const listingView = `SELECT ` + listingFields + `,
 	l.sale_state = 'available' AND NOT EXISTS (
 		SELECT 1 FROM auctions a WHERE a.listing_id = l.id AND a.status = 'active'),
-	l.sale_state = 'available' AND NOT EXISTS (SELECT 1 FROM auctions a WHERE a.listing_id = l.id)
+	l.sale_state = 'available' AND NOT EXISTS (SELECT 1 FROM auctions a WHERE a.listing_id = l.id),
+	COALESCE((SELECT jsonb_agg(jsonb_build_object('id', i.id::text, 'display_order', i.display_order) ORDER BY i.display_order)
+		FROM listing_images i WHERE i.listing_id = l.id), '[]'::jsonb)
 	FROM listings l`
 
 const sellerVisibility = `l.storefront_id = $1 AND ($2 OR l.created_by_seller_id = $3)`
@@ -106,7 +109,13 @@ func listingTargets(l *Listing) []any {
 }
 
 func scanListingView(row pgx.Row, l *Listing) error {
-	return row.Scan(append(listingTargets(l), &l.CanEdit, &l.CanDelete)...)
+	if err := row.Scan(append(listingTargets(l), &l.CanEdit, &l.CanDelete, &l.Images)...); err != nil {
+		return err
+	}
+	for i := range l.Images {
+		l.Images[i].setURL()
+	}
+	return nil
 }
 
 func (s *Service) getSellerListings(w http.ResponseWriter, r *http.Request) {
@@ -175,6 +184,7 @@ func (s *Service) createListing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	listing.CanEdit, listing.CanDelete = true, true
+	listing.Images = []ListingImage{}
 	w.Header().Set("Location", "/api/listings/"+idString(listing.ID))
 	writeJSON(w, http.StatusCreated, listing)
 }
@@ -225,6 +235,7 @@ func (s *Service) deleteListing(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	user, _ := auth.UserFromContext(ctx)
+	var keys []string
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := lockListing(ctx, tx, user, id, true); err != nil {
 			return err
@@ -232,18 +243,26 @@ func (s *Service) deleteListing(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, "DELETE FROM favorites WHERE listing_id = $1", id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM listing_images WHERE listing_id = $1", id); err != nil {
+		rows, err := tx.Query(ctx, "DELETE FROM listing_images WHERE listing_id = $1 RETURNING storage_key", id)
+		if err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, "DELETE FROM listings WHERE id = $1", id)
-		if isForeignKeyError(err, "") {
-			return listingInUse
+		keys, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
 		}
+		_, err = tx.Exec(ctx, "DELETE FROM listings WHERE id = $1", id)
 		return err
 	})
 	if err != nil {
+		if isForeignKeyError(err, "") {
+			err = listingInUse
+		}
 		writeFailure(w, r, err)
 		return
+	}
+	for _, key := range keys {
+		s.cleanupFile(key)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -270,10 +289,10 @@ func lockListing(ctx context.Context, tx pgx.Tx, user auth.User, id int64, delet
 	switch {
 	case err != nil:
 		return listing, err
-	case deleting && hasAuction:
-		return listing, listingInUse
 	case hasActiveAuction:
 		return listing, listingLocked
+	case deleting && hasAuction:
+		return listing, listingInUse
 	}
 	return listing, nil
 }

@@ -2,3 +2,5 @@ bin
 *.log
 **/.env*
 **/.git
+
+var/listing-images

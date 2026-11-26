@@ -29,6 +29,7 @@ services:
         condition: service_healthy
     environment:
       HTTP_ADDR: "0.0.0.0:8080"
+      LISTING_IMAGE_STORAGE_DIR: "${LISTING_IMAGE_STORAGE_DIR:-/var/lib/auction/listing-images}"
       AUTH_ALLOW_INSECURE_COOKIE: "${AUTH_ALLOW_INSECURE_COOKIE:-0}"
       MAIL_ALLOW_INSECURE_LOCAL: "${MAIL_ALLOW_INSECURE_LOCAL:-0}"
       SMTP_HOST: "${SMTP_HOST:-}"
@@ -44,6 +45,10 @@ services:
       PGUSER: "${POSTGRES_USER:?Set POSTGRES_USER in .env}"
       PGPASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
       PGSSLMODE: disable
+    volumes:
+      - type: volume
+        source: listing_images
+        target: "${LISTING_IMAGE_STORAGE_DIR:-/var/lib/auction/listing-images}"
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--max-time", "2", "http://127.0.0.1:8080/api/health"]
       interval: 5s
@@ -96,3 +101,4 @@ services:
 
 volumes:
   db_data:
+  listing_images:

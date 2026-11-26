@@ -15,17 +15,20 @@ import (
 	"unicode/utf8"
 
 	"github.com/ahir-u/auction_project/backend/internal/auth"
+	"github.com/ahir-u/auction_project/backend/internal/storage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Service struct {
-	db *pgxpool.Pool
+	db      *pgxpool.Pool
+	files   storage.Store
+	uploads chan struct{}
 }
 
-func New(db *pgxpool.Pool) *Service {
-	return &Service{db: db}
+func New(db *pgxpool.Pool, files storage.Store) *Service {
+	return &Service{db: db, files: files, uploads: make(chan struct{}, 2)}
 }
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux, sessions *auth.Service) {
@@ -33,16 +36,15 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, sessions *auth.Service) {
 		mux.Handle(pattern, withDeadline(handler))
 	}
 	seller := func(pattern string, handler http.HandlerFunc) {
-		mux.Handle(pattern, withDeadline(sessions.Authenticate(auth.RequireAccountType(auth.Seller, http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
-				user, _ := auth.UserFromContext(r.Context())
-				if user.Seller == nil || !user.CanAccessStorefront(user.Seller.StorefrontID, auth.Owner, auth.Employee) {
-					writeFailure(w, r, permissionDenied)
-					return
-				}
-				handler(w, r)
-			},
-		)))))
+		activeSeller := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			user, _ := auth.UserFromContext(r.Context())
+			if user.Seller == nil || !user.CanAccessStorefront(user.Seller.StorefrontID, auth.Owner, auth.Employee) {
+				writeFailure(w, r, permissionDenied)
+				return
+			}
+			handler(w, r)
+		})
+		mux.Handle(pattern, withDeadline(sessions.Authenticate(auth.RequireAccountType(auth.Seller, activeSeller))))
 	}
 	public("GET /api/categories", s.getCategories)
 	public("GET /api/storefronts/{id}", s.getStorefront)
@@ -52,6 +54,10 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, sessions *auth.Service) {
 	seller("GET /api/listings/{id}", s.getListing)
 	seller("PATCH /api/listings/{id}", s.patchListing)
 	seller("DELETE /api/listings/{id}", s.deleteListing)
+	seller("POST /api/listings/{id}/images", s.uploadImage)
+	seller("GET /api/images/{id}", s.getImage)
+	seller("DELETE /api/listings/{id}/images/{imageId}", s.deleteImage)
+	seller("PUT /api/listings/{id}/images/order", s.reorderImages)
 }
 
 func withDeadline(next http.Handler) http.Handler {

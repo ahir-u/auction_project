@@ -16,6 +16,7 @@ import (
 	"github.com/ahir-u/auction_project/backend/internal/auth"
 	"github.com/ahir-u/auction_project/backend/internal/mailer"
 	"github.com/ahir-u/auction_project/backend/internal/marketplace"
+	"github.com/ahir-u/auction_project/backend/internal/storage"
 )
 
 func main() {
@@ -83,7 +84,16 @@ func serve(ctx context.Context) error {
 	}
 	mux := newHandler(pool.Ping)
 	authService.RegisterRoutes(mux)
-	marketplace.New(pool).RegisterRoutes(mux, authService)
+	storageDirectory := os.Getenv("LISTING_IMAGE_STORAGE_DIR")
+	if storageDirectory == "" {
+		storageDirectory = "./var/listing-images"
+	}
+	imageFiles, err := storage.NewLocal(storageDirectory)
+	if err != nil {
+		return fmt.Errorf("open listing image storage: %w", err)
+	}
+	defer imageFiles.Close()
+	marketplace.New(pool, imageFiles).RegisterRoutes(mux, authService)
 
 	server := &http.Server{
 		Handler:           auth.ProtectCrossOrigin(mux),
