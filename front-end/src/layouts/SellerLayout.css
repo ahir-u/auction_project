@@ -1,0 +1,109 @@
+.seller-area {
+  width: 100%;
+  max-width: 1126px;
+  margin: 0 auto;
+  padding: 28px 24px 72px;
+  box-sizing: border-box;
+}
+
+.seller-area__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  margin-bottom: 32px;
+  padding: 14px 18px;
+  background: var(--surface, rgba(243, 233, 223, 0.08));
+  border-radius: 16px;
+}
+
+.seller-area__who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.seller-area__label {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+.seller-area__name {
+  display: block;
+  font-family: var(--heading);
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+  color: var(--text-h);
+}
+
+.seller-area__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.seller-area__nav a {
+  padding: 8px 16px;
+  color: var(--text-soft, rgba(243, 233, 223, 0.8));
+  text-decoration: none;
+  border-radius: 999px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.seller-area__nav a:hover {
+  color: var(--text-h);
+  background: var(--surface-hover, rgba(243, 233, 223, 0.12));
+}
+
+.seller-area__nav a.is-active {
+  font-weight: 700;
+  color: var(--on-primary, #2a1c10);
+  background: var(--primary);
+}
+
+@media (max-width: 720px) {
+  .seller-area {
+    padding: 20px 20px 56px;
+  }
+}
+
+.seller-area__email {
+  display: inline-block;
+  font-size: 0.8rem;
+  color: var(--text-soft);
+}
+
+.seller-area > .seller-marketplace {
+  width: 100%;
+  padding-block: 0;
+}
+
+.dashboard-title {
+  margin: 0;
+  font-size: clamp(2rem, 4.5vw, 2.8rem);
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .seller-area__nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 8px 12px;
+  }
+
+  .seller-area__head {
+    margin-bottom: 24px;
+  }
+}

@@ -200,7 +200,18 @@
     gap: 12px;
   }
   .navbar__brand { order: 1; }
-  .navbar__actions { order: 2; margin-left: auto; }
+  .navbar__actions {
+    order: 2;
+    max-width: 100%;
+    margin-left: auto;
+    flex-wrap: wrap;
+    justify-content: end;
+    gap: 8px;
+  }
+
+  .navbar__actions .btn {
+    padding-inline: 10px;
+  }
   .navbar__search { order: 3; flex-basis: 100%; }
 
   /* centered rows get clipped on the left when they scroll, so start-align here */

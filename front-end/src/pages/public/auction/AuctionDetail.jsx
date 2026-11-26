@@ -84,7 +84,8 @@ function AuctionView({ item, receivedAt }) {
           <span className="auction-view__category">{listing.category_name}</span>
           <h1 className="auction-view__title">{listing.title}</h1>
           <p className="auction-view__sub">
-            {item.bid_count} {item.bid_count === 1 ? "bid" : "bids"} · Offered by {storefront.name}
+            {item.bid_count} {item.bid_count === 1 ? "bid" : "bids"} · Offered by{" "}
+            <Link to={`/sellers/${storefront.id}`}>{storefront.name}</Link>
           </p>
 
           <section className="bidbox" aria-label="Auction terms">

@@ -104,6 +104,10 @@
   color: var(--text-soft, rgba(243, 233, 223, 0.8));
 }
 
+.auction-view__sub a {
+  color: var(--primary-text, var(--primary));
+  text-underline-offset: 0.18em;
+}
 /* ---------- bid box ---------- */
 .bidbox {
   margin: 24px 0 26px;

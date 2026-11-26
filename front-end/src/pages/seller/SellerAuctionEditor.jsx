@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMarketplace, useMarketplaceResource } from "../../hooks/useMarketplace";
 import { centsInput, formatCents, parseTermCents } from "../../utils/money";
 import { SellerError } from "./SellerMarketplace";
 import { auctionStatus } from "./auctionStatus";
+import StartAuction from "./startAuction/StartAuction";
 
 const presets = { 86400: "24 hours", 259200: "3 days", 604800: "7 days" };
 const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -17,12 +18,14 @@ export default function SellerAuctionEditor({ creating = false }) {
   const auction = useMarketplaceResource(creating ? null : `/api/seller/auctions/${encodeURIComponent(id)}`);
   const listings = useMarketplaceResource(creating ? "/api/seller/listings" : null);
   const resource = creating ? listings : auction;
+  const title = creating ? "Start an auction" : auction.data?.listing_title ?? "Auction details";
+
+  useEffect(() => {
+    document.title = `${title} · Midas Touch`;
+  }, [title]);
   return (
     <>
-      <header className="seller-marketplace__heading">
-        <h1>{creating ? "Create auction" : auction.data?.listing_title ?? "Auction details"}</h1>
-        <Link className="btn btn--ghost" to="/seller/auctions">Back to auctions</Link>
-      </header>
+      <h1 className="dashboard-title">{title}</h1>
       {resource.loading && <p role="status">Loading {creating ? "eligible listings" : "auction"}…</p>}
       {resource.error && <SellerError message={resource.error} retry={resource.retry} />}
       {listings.data && (
@@ -43,12 +46,13 @@ function AuctionEditor({ original, listings }) {
     increment: original?.minimum_increment_cents ? centsInput(original.minimum_increment_cents) : "",
     duration: original?.duration_seconds ?? 86400,
   }));
-  const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const editable = !auction || auction.status === "draft";
   const currency = auction?.currency_code ?? "USD";
-  const title = auction?.listing_title ?? listings?.find((listing) => listing.id === fields.listing)?.title;
+  const draftListing = useMarketplaceResource(auction?.status === "draft" ? `/api/listings/${auction.listing_id}` : null);
+  const listing = draftListing.data ?? listings?.find((item) => item.id === fields.listing);
+  const title = auction?.listing_title ?? listing?.title;
   const price = parseTermCents(fields.price);
   const increment = parseTermCents(fields.increment);
   const config = { starting_price_cents: price, minimum_increment_cents: increment, duration_seconds: fields.duration };
@@ -103,48 +107,16 @@ function AuctionEditor({ original, listings }) {
     <>
       {auction && <p>Status <strong>{auctionStatus[auction.effective_status]}</strong></p>}
       {editable ? (
-        <form className="seller-marketplace__panel" onSubmit={save}>
-          <fieldset className="seller-marketplace__fields" disabled={busy}>
-            <h2>English auction</h2>
-            {!auction && (
-              <label>
-                Listing
-                <select name="listing_id" required value={fields.listing} onChange={(e) => change("listing", e.target.value)}>
-                  <option value="">Choose a listing</option>
-                  {listings.map((listing) => <option key={listing.id} value={listing.id}>{listing.title}</option>)}
-                </select>
-              </label>
-            )}
-            <div className="seller-marketplace__columns">
-              <label>Starting price (USD)
-                <input required inputMode="decimal" maxLength={12} value={fields.price} onChange={(e) => change("price", e.target.value)} />
-              </label>
-              <label>Minimum increment (USD)
-                <input required inputMode="decimal" maxLength={12} value={fields.increment} onChange={(e) => change("increment", e.target.value)} />
-              </label>
-              <label>Duration
-                <select name="duration_seconds" value={fields.duration} onChange={(e) => change("duration", Number(e.target.value))}>
-                  {!Object.hasOwn(presets, fields.duration) && <option value={fields.duration}>{durationText(fields.duration)}</option>}
-                  {Object.entries(presets).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </label>
-            </div>
-            <div className="seller-marketplace__photo-actions">
-              <button className="btn btn--primary" type="submit" disabled={clean}>Save draft</button>
-              <button className="btn btn--ghost" type="button" aria-expanded={preview} onClick={() => setPreview((shown) => !shown)}>
-                {preview ? "Hide preview" : "Preview terms"}
-              </button>
-            </div>
-          </fieldset>
-        </form>
+        <StartAuction fields={fields} listings={listings} listing={listing} title={title} price={price}
+          increment={increment} currency={currency} durations={presets} durationLabel={durationText(fields.duration)}
+          busy={busy} clean={clean} onChange={change} onSubmit={save} />
       ) : (
         <p>{auction.starts_at ? "Published auction terms are fixed." : "This draft was discarded."}</p>
       )}
 
-      {(preview || !editable) && (
+      {!editable && (
         <section className="seller-marketplace__panel" aria-labelledby="terms-heading">
-          <h2 id="terms-heading">{editable ? "Preview auction terms" : "Auction terms"}</h2>
-          {editable && title && <p>{title}</p>}
+          <h2 id="terms-heading">Auction terms</h2>
           <dl className="account-details">
             <div><dt>Format</dt><dd>English auction</dd></div>
             <div><dt>Starting price</dt><dd>{price === null ? "—" : formatCents(price, currency)}</dd></div>
@@ -178,6 +150,7 @@ function AuctionEditor({ original, listings }) {
           {auction.starts_at && <Link to={`/auction/${auction.id}`}>Open public auction</Link>}
         </div>
       )}
+      {!editable && <Link to="/seller/auctions">Back to auctions</Link>}
       {busy && <p role="status">Saving…</p>}
       {feedback?.error && <SellerError message={feedback.error} />}
       {feedback?.message && <p role="status">{feedback.message}</p>}
