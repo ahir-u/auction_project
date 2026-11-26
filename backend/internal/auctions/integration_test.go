@@ -335,12 +335,17 @@ func (f *fixture) addBid(auctionID, buyerID, amount int64) {
 
 func (f *fixture) expire(id int64) {
 	f.t.Helper()
+	f.openWithRemainingTime(id, 0)
+}
+
+func (f *fixture) openWithRemainingTime(id int64, seconds float64) {
+	f.t.Helper()
 	f.exec(`
-		WITH instant AS MATERIALIZED (SELECT clock_timestamp() AS at)
+		WITH instant AS MATERIALIZED (SELECT clock_timestamp() + make_interval(secs => $2) AS at)
 		UPDATE auctions a SET status = 'active', starts_at = at - make_interval(secs => a.duration_seconds),
 			ends_at = at, listing_snapshot = jsonb_build_object('version', 1, 'title', l.title,
 				'description', l.description, 'item_condition', l.item_condition, 'category_id', c.id,
 				'category_name', c.name, 'is_bundle', l.is_bundle, 'city', l.city, 'images', '[]'::jsonb)
 		FROM instant, listings l JOIN categories c ON c.id = l.category_id
-		WHERE a.id = $1 AND a.listing_id = l.id`, id)
+		WHERE a.id = $1 AND a.listing_id = l.id`, id, seconds)
 }

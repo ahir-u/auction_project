@@ -35,6 +35,10 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, sessions *auth.Service) {
 			handler(w, r)
 		})))
 	}
+	buyer := func(pattern string, handler http.HandlerFunc) {
+		mux.Handle(pattern, httpapi.WithDeadline(sessions.Authenticate(auth.RequireAccountType(auth.Buyer, handler))))
+	}
+	buyer("POST /api/auctions/{id}/bids", s.submitBid)
 	public("GET /api/auctions", s.listPublicAuctions)
 	public("GET /api/auctions/{id}", s.getPublicAuction)
 	public("GET /api/auctions/{id}/images/{position}", s.getPublishedImage)

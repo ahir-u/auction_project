@@ -20,7 +20,6 @@ type catalogueQuery struct {
 }
 
 func parseCatalogueQuery(values url.Values) (catalogueQuery, error) {
-	const maxSafeCents = 1<<53 - 1
 	query := catalogueQuery{limit: 24, maxPrice: maxSafeCents}
 	for name, items := range values {
 		if len(items) != 1 {
