@@ -46,3 +46,12 @@
     flex-wrap: wrap;
   }
 }
+
+.buyer-dashboard__bids {
+  list-style: none;
+  padding: 0;
+}
+
+.buyer-dashboard__bids .account-details {
+  margin-bottom: 0;
+}

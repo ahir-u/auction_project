@@ -17,8 +17,9 @@ const (
 )
 
 type finalizationCandidate struct {
-	id     int64
-	endsAt *time.Time
+	id      int64
+	endsAt  *time.Time
+	through *time.Time
 }
 
 func (s *Service) RunFinalizer(ctx context.Context) {
@@ -67,16 +68,17 @@ func (s *Service) finalizeOverdue(ctx context.Context, after finalizationCandida
 
 func (s *Service) overdueCandidates(ctx context.Context, after finalizationCandidate) ([]finalizationCandidate, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT id, ends_at FROM auctions
-		WHERE status = 'active' AND format = 'english' AND ends_at <= statement_timestamp()
+		SELECT id, ends_at, COALESCE($3::timestamptz, statement_timestamp()) FROM auctions
+		WHERE status = 'active' AND format = 'english'
+			AND ends_at <= COALESCE($3::timestamptz, statement_timestamp())
 			AND (ends_at, id) > (COALESCE($1::timestamptz, '-infinity'), $2)
-		ORDER BY ends_at, id LIMIT $3`, after.endsAt, after.id, finalizerBatch)
+		ORDER BY ends_at, id LIMIT $4`, after.endsAt, after.id, after.through, finalizerBatch)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (finalizationCandidate, error) {
 		var candidate finalizationCandidate
-		err := row.Scan(&candidate.id, &candidate.endsAt)
+		err := row.Scan(&candidate.id, &candidate.endsAt, &candidate.through)
 		return candidate, err
 	})
 }

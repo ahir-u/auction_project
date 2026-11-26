@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ahir-u/auction_project/backend/internal/auth"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func (f *fixture) verifiedBuyer(actor string) auth.User {
@@ -248,5 +249,69 @@ func TestBidWaitingForAuctionLockExpires(t *testing.T) {
 	f.exec("SELECT pg_sleep_until($1)", endsAt)
 	commit(t, gate)
 	errorCode(t, awaitResponse(t, res), "auction_expired")
+	assertBidState(t, f, auction.ID, 0, 0, 0)
+}
+
+func TestBidAtExactDatabaseDeadline(t *testing.T) {
+	f := newFixture(t)
+	f.register("owner", "seller")
+	buyer := f.verifiedBuyer("buyer")
+	auction := f.shortAuction(0)
+	f.exec(`CREATE FUNCTION clock_timestamp() RETURNS timestamptz LANGUAGE sql VOLATILE
+		AS 'SELECT ends_at FROM auctions'`)
+
+	config := f.db.Config()
+	config.ConnConfig.RuntimeParams["search_path"] += ", pg_catalog"
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	var atDeadline bool
+	if err := pool.QueryRow(t.Context(), "SELECT clock_timestamp() = ends_at FROM auctions WHERE id = $1", auction.ID).
+		Scan(&atDeadline); err != nil || !atDeadline {
+		t.Fatalf("exact deadline fixture: at deadline=%t, err=%v", atDeadline, err)
+	}
+
+	service := New(pool, f.files)
+	if _, _, err := service.placeBid(t.Context(), auction.ID, buyer.ID, "boundary-key", 2500); err != auctionExpired {
+		t.Fatalf("at exact deadline: %v", err)
+	}
+	assertBidState(t, f, auction.ID, 0, 0, 0)
+	if changed, err := service.finalizeAuction(t.Context(), auction.ID); !changed || err != nil {
+		t.Fatalf("finalizing at exact deadline: changed=%t, err=%v", changed, err)
+	}
+	assertFinalResult(t, f, auction, "unsold", "available", nil, nil)
+}
+
+func TestBidWaitsForStorefrontSuspension(t *testing.T) {
+	f := newFixture(t)
+	owner := f.register("owner", "seller")
+	f.verifiedBuyer("buyer")
+	auction := f.openBidAuction()
+	gate := f.transaction()
+	execTx(t, gate, "UPDATE storefronts SET status = 'suspended' WHERE id = $1", owner.Seller.StorefrontID)
+	reply := f.bidAsync("buyer", auction.ID, "waiting-key", 2500)
+	f.waitBlocked(gate.Conn().PgConn().PID())
+	commit(t, gate)
+	checkStatus(t, awaitResponse(t, reply), 404)
+	assertBidState(t, f, auction.ID, 0, 0, 0)
+}
+
+func TestBidRequiresSameOrigin(t *testing.T) {
+	f := newFixture(t)
+	f.register("owner", "seller")
+	f.verifiedBuyer("buyer")
+	auction := f.openBidAuction()
+	req := httptest.NewRequest("POST", auctionPath(auction.ID)+"/bids",
+		bytes.NewBufferString(`{"amount_cents":2500}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "origin-check")
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	req.AddCookie(f.cookies["buyer"])
+	res := httptest.NewRecorder()
+	f.site.ServeHTTP(res, req)
+	checkStatus(t, res, 403)
+	errorCode(t, res, "cross_origin_denied")
 	assertBidState(t, f, auction.ID, 0, 0, 0)
 }

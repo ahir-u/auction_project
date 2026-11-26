@@ -301,3 +301,51 @@
   object-fit: cover;
   border-radius: 4px;
 }
+
+.bidbox__form {
+  margin-top: 16px;
+}
+
+.bidbox__form label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.bidbox__form > div,
+.bid-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.bidbox__form input {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.bid-history {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.bid-history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 20px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.bid-history time {
+  margin-inline-start: auto;
+  font-size: 0.9rem;
+}

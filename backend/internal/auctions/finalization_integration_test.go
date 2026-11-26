@@ -322,3 +322,36 @@ func TestEnglishAuctionStress(t *testing.T) {
 		version, runtime.Version(), runtime.GOOS, runtime.GOARCH, f.db.Config().MaxConns,
 		submissions, len(accepted), rejected, latencies[24], latencies[47], latencies[49])
 }
+
+func TestFinalizationSweepRevisitsEarlierFailureWithNewBacklog(t *testing.T) {
+	f := newFixture(t)
+	f.register("owner", "seller")
+	buyer := f.verifiedBuyer("buyer")
+	recovered := f.shortAuction(0)
+	f.addBid(recovered.ID, buyer.ID, 2500)
+	for i := 1; i < finalizerBatch; i++ {
+		f.shortAuction(0)
+	}
+
+	service := New(f.db, f.files)
+	cursor := service.finalizeOverdue(t.Context(), finalizationCandidate{})
+	if cursor.through == nil {
+		t.Fatal("a full sweep page lost its cutoff")
+	}
+	f.exec("UPDATE auctions SET current_highest_bid_id = (SELECT id FROM bids WHERE auction_id = $1) WHERE id = $1",
+		recovered.ID)
+	for i := 0; i < finalizerBatch; i++ {
+		f.shortAuction(0)
+	}
+
+	if tail := service.finalizeOverdue(t.Context(), cursor); tail.through != nil {
+		t.Fatal("new expirations extended the already-started sweep")
+	}
+	service.finalizeOverdue(t.Context(), finalizationCandidate{})
+	var bidID int64
+	if err := f.db.QueryRow(t.Context(), "SELECT id FROM bids WHERE auction_id = $1", recovered.ID).Scan(&bidID); err != nil {
+		t.Fatal(err)
+	}
+	price := int64(2500)
+	assertFinalResult(t, f, recovered, "winner_selected", "reserved", &bidID, &price)
+}

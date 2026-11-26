@@ -6,6 +6,7 @@ import AuctionCard from "../../components/auction/AuctionCard";
 import VerificationNotice from "../auth/VerificationNotice";
 import NotFound from "../public/notfound/NotFound";
 import { buyerSections } from "./buyerSections";
+import BuyerBids from "./BuyerBids";
 import "../auth/Auth.css";
 import "./BuyerDashboard.css";
 
@@ -59,10 +60,12 @@ export function BuyerActivity() {
   return (
     <section className="buyer-dashboard" aria-labelledby="buyer-section">
       <h1 className="dashboard-title" id="buyer-section">{title}</h1>
-      <div className="buyer-dashboard__empty">
-        <p>{title} are unavailable in this release.</p>
-        <Link to="/auctions">Browse live auctions</Link>
-      </div>
+      {section === "bids" ? <BuyerBids /> : (
+        <div className="buyer-dashboard__empty">
+          <p>{title} are unavailable in this release.</p>
+          <Link to="/auctions">Browse live auctions</Link>
+        </div>
+      )}
     </section>
   );
 }

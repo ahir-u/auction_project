@@ -162,53 +162,46 @@ When two eligible bids have the same amount, the first **committed accepted bid*
 
 ## 5. Transactional algorithms and lock ordering
 
-### Bid placement (proposed Go service pseudocode)
+### Bid placement
 
 ```text
-BEGIN
-SELECT auction WHERE id = ? FOR UPDATE
-if no auction -> reject
-authorize the requesting buyer
-look up existing (auction_id, bidder_id, idempotency_key)
-if found: compare amount; return original result (even after expiry) or conflict
-if unsupported format / not active -> reject
-capture database clock_timestamp() once after acquiring the auction lock
-if captured_time >= ends_at -> reject
-validate buyer eligibility, amount, and auction-specific bid rules
-read current highest bid from auctions.current_highest_bid_id
-if the requesting buyer already holds the highest bid -> reject new bid
-validate starting price or previous price + minimum increment (overflow-safe)
-INSERT INTO bids (..., accepted_at = captured_time)
-UPDATE auctions SET current_highest_bid_id = new_bid_id, updated_at = ...
+BEGIN READ COMMITTED
+lock buyer user and profile rows FOR SHARE, then recheck buyer eligibility
+lock the auction storefront FOR SHARE
+lock the auction FOR UPDATE
+check (auction_id, bidder_id, idempotency_key) for same-amount replay or conflict
+recheck format, lifecycle, storefront visibility and listing availability
+capture clock_timestamp() once and require captured_time < ends_at
+read the current bid from current_highest_bid_id and enforce bidder and price rules
+INSERT bid using captured_time
+UPDATE current_highest_bid_id and updated_at
+INSERT bid_accepted audit event
 COMMIT
-broadcast accepted bid only after successful commit
 ```
 
-Read `clock_timestamp()` **once after acquiring the auction lock** for a new bid; use that same instant for the deadline test and the explicit `bids.accepted_at` value. Unlike ordinary default timestamps, `accepted_at` has **no SQL default**. A request queued before the deadline but acquiring the necessary lock after the deadline **is rejected**. This is deliberate: the server cannot promise pre-deadline acceptance until it wins the serialization lock. Use `clock_timestamp()` **after locking**, not `now()` (which reflects transaction start and may be stale after waiting).
+Read the database wall clock after the locks. `now()` reports transaction start time and could allow a bid that waited until the deadline. Keep `accepted_at` identical to the tested instant. Reconcile a retry before checking the current auction state so an eligible buyer can recover an accepted bid's identity after expiry or a higher bid. New bids range from 1 to 9,007,199,254,740,991 USD cents. Check the increment against the remaining representable amount before adding.
 
-For duplicate requests, do an idempotency lookup **before checking current auction status/deadline or comparing against the latest price**, once the auction is locked. This lets a successful bid be safely acknowledged again even after auction expiry or finalization, without accepting any new bids. Application reads must be designed to avoid revealing or misinterpreting a prior request's different amount.
-
-### Expiry/finalization
+### Expiry and finalization
 
 ```text
-BEGIN
-identify the target listing ID without claiming a successful closure
-lock its listing row, then lock the auction row
-if auction is not active -> no-op (already finalized/cancelled)
-capture database clock_timestamp() once after locking listing and auction
-if captured_time < ends_at -> no-op
-find/validate winning accepted bid
-INSERT auction_results (winner_selected or unsold, resolved_at = captured_time)
-UPDATE auctions SET status = ended, closed_at = captured_time
-if winner selected: UPDATE listings SET sale_state = reserved
-INSERT auction_events (..., created_at = captured_time)
+identify the listing ID without locking the auction
+BEGIN READ COMMITTED
+lock the listing FOR UPDATE, then the auction FOR UPDATE
+recheck that the auction is active and English
+capture clock_timestamp() once and require captured_time >= ends_at
+verify current_highest_bid_id against the ordered accepted ledger
+INSERT one result with resolved_at
+UPDATE auction status to ended, closed_at and updated_at
+UPDATE listing to reserved for a winner, otherwise leave it available
+INSERT auction_finalized audit event with a NULL actor
 COMMIT
-broadcast result only after successful commit
 ```
 
-Use `now()` defaults for ordinary creation/update timestamps, giving consistent values within an insertion transaction. Go must explicitly update mutable records' `updated_at` on edits, including buyer/seller profiles. Bid acceptance/finalization uses the captured post-lock database clock instead.
+Both transactions use fresh statements under their locks. Seller operations acquire authorization locks, then listing, then auction. Bidding takes buyer eligibility and storefront locks before the auction, and reads listing state without acquiring a listing lock. Finalization takes listing then auction, the same order used by publication and cancellation. These orders allow cancellation, first bid and finalization to serialize without a listing-to-auction lock cycle.
 
-**Lock order:** Any workflow that modifies both a listing and its auction must acquire the **listing lock before the auction lock**. Publication follows the same order. Ordinary bid placement locks only the auction row. Workers should avoid holding auction row locks while waiting on listing locks; otherwise publication and finalization could deadlock. PostgreSQL transactions must be retried appropriately on serialization/deadlock errors if they occur. The worker scans overdue active auctions repeatedly after startup/restarts; expiry processing is idempotent.
+The in-process worker uses the active deadline index to discover overdue English auctions even after downtime. It processes each candidate in a bounded transaction, revisits failures on later passes, and stops before the pool closes. An ended record is a no-op for competing workers. The winner reserves the listing pending a future sale workflow. Storefront suspension or later buyer ineligibility leaves already accepted bids intact.
+
+Commit the ledger, pointer, audit event and any result changes before returning success or publishing future live events. The [Auctions API](../api/auctions.md) describes retry and read behavior.
 
 ### Cancellation
 
@@ -216,7 +209,7 @@ Lock the listing (if touching its metadata) and auction in the documented order.
 
 ### Publication
 
-Lock the listing, then the draft auction. Verify that the user's role permits publication, `sale_state = available`, and there is no active sale attempt. Read the listing and image rows, construct the snapshot, write `starts_at`, `ends_at`, `listing_snapshot`, and `status = active` atomically. The partial unique index is a second line of defense against competing active publications. Do not send the public event until commit.
+Lock the listing, then the draft auction. Verify the seller role, match the caller’s expected `updated_at` revision under lock, and require an available listing with no active sale attempt. Read the listing and image rows, construct the snapshot, write `starts_at`, `ends_at`, `listing_snapshot`, and `status = active` atomically. The partial unique index is a second line of defense against competing active publications. Do not send the public event until commit.
 
 ## 6. What PostgreSQL enforces directly
 

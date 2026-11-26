@@ -18,3 +18,10 @@ export function parseTermCents(input) {
   const cents = BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
   return cents >= 1n && cents <= 100_000_000n ? Number(cents) : null;
 }
+
+export function parseBidCents(input) {
+  const match = /^(\d{1,14})(?:\.(\d{1,2}))?$/.exec(input.trim());
+  if (!match) return null;
+  const cents = BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
+  return cents >= 1n && cents <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(cents) : null;
+}
