@@ -22,11 +22,11 @@ Run these commands from the repository root with Docker Engine and the Docker Co
 cp -n .env.example .env
 ```
 
-Set `POSTGRES_PASSWORD` in the ignored `.env` to a password used only for local development. Set `AUTH_ALLOW_INSECURE_COOKIE=1` in your local `.env` for browser authentication over HTTP. Use the default secure cookie setting for HTTPS. Apply the [database migrations](#database-migrations) before starting the updated stack.
+Set `POSTGRES_PASSWORD` in the ignored `.env` to a password used only for local development. Set `AUTH_ALLOW_INSECURE_COOKIE=1` in your local `.env` for browser authentication over HTTP. Use the default secure cookie setting for HTTPS. Apply the [database migrations](#database-migrations) before starting the updated stack. For Mailpit, add the mail settings from `.env.example` to an existing local `.env`.
 
 ```sh
-docker compose config --quiet
-docker compose up -d --build --wait
+docker compose --profile dev-mail config --quiet
+docker compose --profile dev-mail up -d --build --wait
 curl -fsS http://localhost:5173/api/health
 curl -fsS http://localhost:5173/api/ready
 ```
@@ -45,7 +45,15 @@ docker compose logs -f frontend backend db
 
 Use `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` for local SQL. PostgreSQL initializes its user, password, and database on the first start with an empty volume. Later edits to `.env` leave the stored credentials and database in place.
 
-Run `docker compose down` to stop and remove the containers. PostgreSQL data stays in the `db_data` named volume for the same Compose project.
+Run `docker compose --profile dev-mail down` to stop and remove the containers. PostgreSQL data stays in the `db_data` named volume for the same Compose project.
+
+### Verify an email with Mailpit
+
+The `dev-mail` profile starts Mailpit alongside the app. Register with a fictional address, then open http://localhost:8025 and find **Verify your Midas Touch email**. Open the link and select **Confirm email**. Your account page shows **Verified** after the next session check.
+
+Mailpit’s inbox binds to `127.0.0.1:8025`. SMTP is available only on the Compose network at `mailpit:1025`. The development settings opt into plaintext SMTP and loopback application links. The app can still start and serve requests if Mailpit is stopped. Registration reports whether SMTP accepted the message, and an unverified user can request a replacement from **Account**.
+
+To switch to an SMTP provider, set `SMTP_HOST`, `MAIL_FROM`, and the provider’s port and credentials. Choose `SMTP_TLS_MODE=starttls` or `implicit`, use an HTTPS `APP_BASE_URL`, and turn off `MAIL_ALLOW_INSECURE_LOCAL` and `AUTH_ALLOW_INSECURE_COOKIE`. Start the application without the `dev-mail` profile. [SMTP configuration and failure behavior](docs/api/authentication.md#smtp-and-mailpit)
 
 ## Database migrations
 
@@ -57,9 +65,9 @@ docker compose run --rm migrate up
 docker compose run --rm migrate version
 ```
 
-The current applied version is `2`. Before the first migration, `version` reports `no migration`. The one-off `migrate` service uses `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` from the local environment or `.env`. It connects on the Compose network and tracks the version and dirty flag in `public.schema_migrations`. Migration execution is explicit and independent of backend startup.
+The current applied version is `3`. Before the first migration, `version` reports `no migration`. The one-off `migrate` service uses `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` from the local environment or `.env`. It connects on the Compose network and tracks the version and dirty flag in `public.schema_migrations`. Migration execution is explicit and independent of backend startup.
 
-The [v0.5 schema reference](docs/database/README.md) builds on the approved v0.4 design. The versioned SQL lives in [backend/migrations](backend/migrations). The initial `up` file copies the approved SQL verbatim, including its transaction. Add a new version for future schema changes. If `version` reports a dirty state after an interrupted or failed migration, inspect the actual schema before retrying or changing migration metadata.
+The [v0.6 schema reference](docs/database/README.md) builds on the approved v0.4 design and v0.5 authentication sessions. The versioned SQL lives in [backend/migrations](backend/migrations). The initial `up` file copies the approved SQL verbatim, including its transaction. Add a new version for future schema changes. If `version` reports a dirty state after an interrupted or failed migration, inspect the actual schema before retrying or changing migration metadata.
 
 ### Disposable migration test
 
@@ -67,4 +75,4 @@ The [v0.5 schema reference](docs/database/README.md) builds on the approved v0.4
 sh backend/migration-tests/smoke-test.sh
 ```
 
-The test uses the Compose PostgreSQL image, generates its own local credentials and starts a uniquely named Compose project with a fresh volume. It compares both migrated schemas to the SQL reference and exercises constraints and triggers with synthetic data. It checks that reversing migration 2 keeps migration 1 and its data, then reverses migration 1 and reapplies both. The script removes its temporary containers and volume on exit. Run rollback through this test on disposable data, since reversing the initial migration drops the auction tables and their contents.
+The test uses the Compose PostgreSQL image, generates its own local credentials and starts a uniquely named Compose project with a fresh volume. It compares all three migrated schemas to the SQL reference and exercises constraints and triggers with synthetic data. It checks that reversing migration 3 keeps existing accounts, sessions, listings, auctions, and bids. It also reverses migrations 2 and 1 and reapplies all three. The script removes its temporary containers and volume on exit. Run rollback through this test on disposable data, since reversing the initial migration drops the auction tables and their contents.

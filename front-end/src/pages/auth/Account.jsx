@@ -1,5 +1,6 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import VerificationNotice from "./VerificationNotice";
 import "./Auth.css";
 
 export default function Account() {
@@ -17,6 +18,7 @@ export default function Account() {
             <button type="button" className="btn btn--ghost" onClick={restoreSession}>Retry session</button>
           </div>
         )}
+        {user && !user.email_verified && <VerificationNotice key={user.id} />}
         {user && (
           <dl className="account-details">
             <div><dt>Name</dt><dd>{user.first_name} {user.last_name}</dd></div>

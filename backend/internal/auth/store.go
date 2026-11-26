@@ -113,15 +113,20 @@ func (s *Service) cleanupExpiredSessions(ctx context.Context) error {
 	return err
 }
 
-func (s *Service) RunSessionCleanup(ctx context.Context) {
+func (s *Service) RunAuthCleanup(ctx context.Context) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
-		cleanupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		err := s.cleanupExpiredSessions(cleanupCtx)
-		cancel()
-		if err != nil && ctx.Err() == nil {
-			log.Print("auth: expired session cleanup failed")
+		for _, cleanup := range []struct {
+			name string
+			run  func(context.Context) error
+		}{{"session", s.cleanupExpiredSessions}, {"verification token", s.cleanupExpiredVerificationTokens}} {
+			cleanupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := cleanup.run(cleanupCtx)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				log.Printf("auth: expired %s cleanup failed", cleanup.name)
+			}
 		}
 		select {
 		case <-ctx.Done():

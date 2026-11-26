@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ahir-u/auction_project/backend/internal/auth"
+	"github.com/ahir-u/auction_project/backend/internal/mailer"
 )
 
 func main() {
@@ -41,7 +42,23 @@ func serve(ctx context.Context) error {
 	if insecureCookies != "" && insecureCookies != "0" && insecureCookies != "1" {
 		return errors.New("AUTH_ALLOW_INSECURE_COOKIE must be 0 or 1")
 	}
-	authService, err := auth.New(pool, insecureCookies == "1")
+	allowLocalMail := os.Getenv("MAIL_ALLOW_INSECURE_LOCAL")
+	if allowLocalMail != "" && allowLocalMail != "0" && allowLocalMail != "1" {
+		return errors.New("MAIL_ALLOW_INSECURE_LOCAL must be 0 or 1")
+	}
+	smtp, err := mailer.FromEnvironment(allowLocalMail == "1")
+	if err != nil {
+		return err
+	}
+	authConfig := auth.Config{
+		InsecureCookies: insecureCookies == "1",
+		AppBaseURL:      os.Getenv("APP_BASE_URL"),
+		AllowLocalHTTP:  allowLocalMail == "1",
+	}
+	if smtp != nil {
+		authConfig.Mailer = smtp
+	}
+	authService, err := auth.New(pool, authConfig)
 	if err != nil {
 		return err
 	}
@@ -66,7 +83,7 @@ func serve(ctx context.Context) error {
 	cleanupDone := make(chan struct{})
 	go func() {
 		defer close(cleanupDone)
-		authService.RunSessionCleanup(cleanupCtx)
+		authService.RunAuthCleanup(cleanupCtx)
 	}()
 	defer func() {
 		cancelCleanup()

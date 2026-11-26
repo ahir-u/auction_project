@@ -18,7 +18,7 @@ cleanup() {
     if ! compose down --volumes; then
         result=1
     fi
-    rm -f "$scratch/empty.sql" "$scratch/reference.sql" "$scratch/actual.sql" "$scratch/v04.sql"
+    rm -f "$scratch/empty.sql" "$scratch/reference.sql" "$scratch/actual.sql" "$scratch/v04.sql" "$scratch/v05.sql"
     rmdir "$scratch"
     exit "$result"
 }
@@ -57,14 +57,43 @@ diff -u "$scratch/reference.sql" "$scratch/actual.sql"
 psql_db -d "$POSTGRES_DB" < backend/migration-tests/schema-smoke.sql
 
 psql_db -d "$POSTGRES_DB" -c 'CREATE DATABASE auction_v05_reference'
-psql_db -d auction_v05_reference < docs/database/schema.sql
-migrate up
-migrate up
+sed '/^-- v0.6 /,$d' docs/database/schema.sql > "$scratch/v05.sql"
+psql_db -d auction_v05_reference < "$scratch/v05.sql"
+migrate up 1
 test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT version, dirty FROM public.schema_migrations')" = '2|f'
 schema_dump auction_v05_reference > "$scratch/reference.sql"
 schema_dump "$POSTGRES_DB" > "$scratch/actual.sql"
 diff -u "$scratch/reference.sql" "$scratch/actual.sql"
 psql_db -d "$POSTGRES_DB" < backend/migration-tests/sessions-smoke.sql
+
+preserved_counts() {
+    psql_db -At -d "$POSTGRES_DB" -c 'SELECT
+        (SELECT count(*) FROM users),
+        (SELECT count(*) FROM sessions),
+        (SELECT count(*) FROM listings),
+        (SELECT count(*) FROM auctions),
+        (SELECT count(*) FROM bids)'
+}
+
+before_verification=$(preserved_counts)
+test "$before_verification" = '3|2|2|2|2'
+psql_db -d "$POSTGRES_DB" -c 'CREATE DATABASE auction_v06_reference'
+psql_db -d auction_v06_reference < docs/database/schema.sql
+migrate up
+migrate up
+test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT version, dirty FROM public.schema_migrations')" = '3|f'
+schema_dump auction_v06_reference > "$scratch/reference.sql"
+schema_dump "$POSTGRES_DB" > "$scratch/actual.sql"
+diff -u "$scratch/reference.sql" "$scratch/actual.sql"
+psql_db -d "$POSTGRES_DB" < backend/migration-tests/verification-smoke.sql
+
+migrate down 1
+test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT version, dirty FROM public.schema_migrations')" = '2|f'
+test "$(psql_db -At -d "$POSTGRES_DB" -c "SELECT to_regclass('public.email_verification_tokens') IS NULL")" = t
+test "$(preserved_counts)" = "$before_verification"
+schema_dump auction_v05_reference > "$scratch/reference.sql"
+schema_dump "$POSTGRES_DB" > "$scratch/actual.sql"
+diff -u "$scratch/reference.sql" "$scratch/actual.sql"
 
 migrate down 1
 test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT version, dirty FROM public.schema_migrations')" = '1|f'
@@ -85,11 +114,13 @@ diff -u "$scratch/empty.sql" "$scratch/actual.sql"
 
 migrate up 1
 psql_db -d "$POSTGRES_DB" < backend/migration-tests/schema-smoke.sql
+migrate up 1
+psql_db -d "$POSTGRES_DB" < backend/migration-tests/sessions-smoke.sql
 migrate up
 migrate version
-test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT version, dirty FROM public.schema_migrations')" = '2|f'
-schema_dump auction_v05_reference > "$scratch/reference.sql"
+test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT version, dirty FROM public.schema_migrations')" = '3|f'
+schema_dump auction_v06_reference > "$scratch/reference.sql"
 schema_dump "$POSTGRES_DB" > "$scratch/actual.sql"
 diff -u "$scratch/reference.sql" "$scratch/actual.sql"
-psql_db -d "$POSTGRES_DB" < backend/migration-tests/sessions-smoke.sql
-printf '%s\n' 'PASS: v0.4 and v0.5 match their references and roll back independently.'
+psql_db -d "$POSTGRES_DB" < backend/migration-tests/verification-smoke.sql
+printf '%s\n' 'PASS: v0.4, v0.5, and v0.6 match their references and roll back independently.'

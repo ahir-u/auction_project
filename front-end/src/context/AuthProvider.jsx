@@ -28,7 +28,15 @@ async function authRequest(action, { method = "GET", body, signal } = {}) {
   if (action === "me" && response.status === 401 && payload?.error?.code === "authentication_required") {
     return null;
   }
-  if (!response.ok) throw new Error(payload?.error?.message || unavailable);
+  if (!response.ok) {
+    throw Object.assign(new Error(payload?.error?.message || unavailable), {
+      code: payload?.error?.code,
+      retryAfter: Number(response.headers.get("Retry-After")) || 0,
+    });
+  }
+  if (action === "verify-email" && payload?.email_verified === true) return payload;
+  if (action === "resend-verification" && payload?.verification_email_delivery === "sent" &&
+      Number.isSafeInteger(payload.verification_retry_after_seconds)) return payload;
   if (typeof payload?.id !== "string") throw new Error(unavailable);
   return payload;
 }
@@ -74,7 +82,14 @@ export default function AuthProvider({ children }) {
     try {
       const user = await authRequest(action, { method: "POST", body });
       pendingCheck.current?.abort();
-      setSession({ status: user ? "authenticated" : "guest", user });
+      setSession({
+        status: user ? "authenticated" : "guest",
+        user,
+        verification: action === "register" && {
+          delivery: user.verification_email_delivery,
+          retryAt: Date.now() + (user.verification_retry_after_seconds ?? 0) * 1000,
+        },
+      });
     } finally {
       mutatingSession.current = false;
     }
@@ -84,6 +99,9 @@ export default function AuthProvider({ children }) {
     <AuthContext.Provider value={{
       ...session,
       restoreSession,
+      refreshSession: checkSession,
+      verifyEmail: (token, signal) => authRequest("verify-email", { method: "POST", body: { token }, signal }),
+      resendVerification: () => authRequest("resend-verification", { method: "POST" }),
       login: (body) => updateSession("login", body),
       register: (body) => updateSession("register", body),
       logout: () => updateSession("logout"),

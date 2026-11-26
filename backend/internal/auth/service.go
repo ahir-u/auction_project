@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -61,18 +62,32 @@ type Service struct {
 	pool            *pgxpool.Pool
 	insecureCookies bool
 	attempts        *attemptLimiter
+	resends         *resendLimiter
+	mailer          VerificationMailer
+	appOrigin       *url.URL
 	hashSlots       chan struct{}
 	dummyHash       string
 }
 
-func New(pool *pgxpool.Pool, insecureCookies bool) (*Service, error) {
+func New(pool *pgxpool.Pool, config Config) (*Service, error) {
+	var origin *url.URL
+	if config.Mailer != nil || config.AppBaseURL != "" {
+		var err error
+		origin, err = parseAppOrigin(config.AppBaseURL, config.AllowLocalHTTP)
+		if err != nil {
+			return nil, err
+		}
+	}
 	dummyHash, err := hashPassword("")
 	if err != nil {
 		return nil, errors.New("initialize authentication password verifier")
 	}
 	return &Service{
 		pool:            pool,
-		insecureCookies: insecureCookies,
+		insecureCookies: config.InsecureCookies,
+		mailer:          config.Mailer,
+		appOrigin:       origin,
+		resends:         newResendLimiter(),
 		attempts:        newAttemptLimiter(maxAttemptKeys, attemptWindow),
 		hashSlots:       make(chan struct{}, 2),
 		dummyHash:       dummyHash,
@@ -86,11 +101,16 @@ type session struct {
 }
 
 func newSession() (session, error) {
+	token, digest, err := newToken()
+	return session{token: token, hash: digest}, err
+}
+
+func newToken() (string, [sha256.Size]byte, error) {
 	var raw [tokenBytes]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		return session{}, err
+		return "", [sha256.Size]byte{}, err
 	}
-	return session{token: base64.RawURLEncoding.EncodeToString(raw[:]), hash: sha256.Sum256(raw[:])}, nil
+	return base64.RawURLEncoding.EncodeToString(raw[:]), sha256.Sum256(raw[:]), nil
 }
 
 func tokenDigest(token string) []byte {
@@ -105,22 +125,32 @@ func tokenDigest(token string) []byte {
 	return hash[:]
 }
 
-func (s *Service) register(ctx context.Context, input registration, previous []byte) (User, session, error) {
+type registeredAccount struct {
+	user    User
+	session session
+	token   string
+}
+
+func (s *Service) register(ctx context.Context, input registration, previous []byte) (registeredAccount, error) {
 	select {
 	case s.hashSlots <- struct{}{}:
 	default:
-		return User{}, session{}, errHashBusy
+		return registeredAccount{}, errHashBusy
 	}
 	passwordHash, err := hashPassword(input.Password)
 	<-s.hashSlots
 	if err != nil {
-		return User{}, session{}, err
+		return registeredAccount{}, err
 	}
 	next, err := newSession()
 	if err != nil {
-		return User{}, session{}, err
+		return registeredAccount{}, err
 	}
 
+	token, digest, err := newToken()
+	if err != nil {
+		return registeredAccount{}, err
+	}
 	var user User
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
@@ -128,9 +158,12 @@ func (s *Service) register(ctx context.Context, input registration, previous []b
 		if err != nil {
 			return err
 		}
-		return rotateSession(ctx, tx, user.ID, previous, &next)
+		if err := rotateSession(ctx, tx, user.ID, previous, &next); err != nil {
+			return err
+		}
+		return saveVerificationToken(ctx, tx, user.ID, user.Email, digest[:])
 	})
-	return user, next, err
+	return registeredAccount{user: user, session: next, token: token}, err
 }
 
 func (s *Service) login(ctx context.Context, input credentials, previous []byte) (User, session, error) {

@@ -1,6 +1,6 @@
 # Auction Platform — Database Design and Invariants
 
-**Version:** v0.5, authentication sessions
+**Version:** v0.6, email verification tokens
 **Baseline:** Team-approved v0.4, 2026-11-23, preserved by migration 000001 and the v0.4 decision log.
 **Scope:** PostgreSQL schema for the Fall English-auction MVP, with documented extension points for Dutch, sealed first-price and Vickrey auctions.
 
@@ -24,7 +24,7 @@
 
 ## 2. Scope and entities
 
-The executable schema contains 14 tables. The first 13 form the v0.4 baseline.
+The executable schema contains 15 tables. The first 13 form the v0.4 baseline.
 
 1. `users` — shared credentials, identity, account type, verification and suspension.
 2. `buyer_profiles` — buyer-specific public nickname.
@@ -40,6 +40,7 @@ The executable schema contains 14 tables. The first 13 form the v0.4 baseline.
 12. `auction_events` — append-only lifecycle audit trail.
 13. `notifications` — optional/later-MVP persisted user notifications.
 14. `sessions` — expiring server-side authentication sessions, added in v0.5.
+15. `email_verification_tokens` — one outstanding verification token per user, added in v0.6.
 
 **Not implemented here:** order/checkout/payment flows, shipping, refunds, reserve prices, employee-grant configuration, proxy bids, bidding deposits, real-time infrastructure, format-specific Dutch/sealed rules, and media storage infrastructure. The `format` column recognizes the intended four mechanisms but the initial Go API must **reject every format other than `english`** until its rules are implemented and tested.
 
@@ -70,6 +71,14 @@ The database's composite foreign key `(listings.created_by_seller_id, listings.s
 Migration 000002 adds a many-to-one relationship from `sessions` to `users`. Deleting a user cascades to their sessions. Each session has an identity key and a unique 32-byte SHA-256 token digest. The browser holds the random token. PostgreSQL requires finite timestamps with expiration strictly after creation. The application issues sessions for 24 hours and checks expiration on every authenticated request.
 
 The user index supports finding and revoking a user's sessions. The expiration index supports bounded cleanup. Rolling back migration 000002 drops the session table and its indexes, constraints, and identity sequence. Accounts, profiles, storefronts, and auction data remain available at v0.4.
+
+### Email verification (v0.6)
+
+Migration 000003 adds `email_verification_tokens`. The unique user reference allows one outstanding token per user and cascades on user deletion. The token is bound to the issued email address and stored only as a unique 32-byte digest. Finite timestamps with expiration after issuance are required. The expiry index supports bounded cleanup.
+
+Registration persists the first token with the account and session. Verification and resend lock the user row before consuming or replacing a token. After acquiring the lock, verification checks the digest, current email, account status, and expiry. It consumes the token and sets `users.email_verified_at` and `updated_at` in the same transaction. Resend uses the previous issuance timestamp for its minimum cooldown. SMTP runs after the database transaction finishes.
+
+Rolling back migration 000003 removes outstanding tokens and their indexes, constraints, and identity sequence. Existing verification timestamps, accounts, sessions, and auction data remain in the earlier tables.
 
 ### Listings and auction attempts
 
