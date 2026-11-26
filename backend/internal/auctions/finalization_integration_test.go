@@ -67,7 +67,7 @@ func TestFinalizeUnsoldAndRelist(t *testing.T) {
 	assertFinalResult(t, f, auction, "unsold", "available", nil, nil)
 	f.request("owner", "PATCH", "/api/listings/"+fmt.Sprint(auction.ListingID), map[string]string{"title": "Relisted dice"}, 200)
 	draft := f.draft("owner", auction.ListingID, 3000)
-	f.request("owner", "POST", auctionPath(draft.ID)+"/publish", nil, 200)
+	f.request("owner", "POST", auctionPath(draft.ID)+"/publish", publication{ExpectedRevision: draft.UpdatedAt}, 200)
 }
 
 func TestFinalizerSkipsUnexpiredAndCancelled(t *testing.T) {

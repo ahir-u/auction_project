@@ -29,26 +29,44 @@ type sellerAuction struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 	CanPublish       bool       `json:"can_publish"`
 	CanCancel        bool       `json:"can_cancel"`
+	englishBidState
+	Result *publicResult `json:"result"`
 }
 
 const sellerAuctionQuery = `
 	SELECT a.id, a.listing_id, COALESCE(a.listing_snapshot->>'title', l.title), a.format, a.status,
-		CASE WHEN a.status = 'active' AND a.ends_at <= statement_timestamp() THEN 'expired' ELSE a.status END,
+		` + effectiveStatusSQL + `,
 		a.currency_code,
 		a.starting_price_cents, a.minimum_increment_cents, a.duration_seconds, a.starts_at, a.ends_at, a.closed_at,
 		a.cancellation_reason, a.created_at, a.updated_at,
 		a.status = 'draft' AND a.format = 'english' AND l.sale_state = 'available'
 			AND NOT EXISTS (SELECT 1 FROM auctions active WHERE active.listing_id = l.id AND active.status = 'active'),
 		a.status = 'draft' OR (a.status = 'active' AND a.ends_at > statement_timestamp()
-			AND NOT EXISTS (SELECT 1 FROM bids WHERE auction_id = a.id))
-	FROM auctions a JOIN listings l ON l.id = a.listing_id`
+			AND NOT EXISTS (SELECT 1 FROM bids WHERE auction_id = a.id)),
+		highest.amount_cents, b.bid_count, l.sale_state = 'available',
+		result.outcome, result.final_price_cents, result.resolved_at
+	FROM auctions a JOIN listings l ON l.id = a.listing_id` + englishBidStats + `
+	LEFT JOIN auction_results result ON result.auction_id = a.id AND a.status = 'ended' AND a.format = 'english'`
 
 func scanSellerAuction(row pgx.Row) (sellerAuction, error) {
 	var a sellerAuction
+	var available bool
+	var outcome *string
+	var finalPrice *int64
+	var resolvedAt *time.Time
 	err := row.Scan(&a.ID, &a.ListingID, &a.ListingTitle, &a.Format, &a.Status, &a.EffectiveStatus, &a.Currency, &a.StartingPrice,
 		&a.MinimumIncrement, &a.Duration, &a.StartsAt, &a.EndsAt, &a.ClosedAt, &a.CancelReason, &a.CreatedAt,
-		&a.UpdatedAt, &a.CanPublish, &a.CanCancel)
-	return a, err
+		&a.UpdatedAt, &a.CanPublish, &a.CanCancel, &a.HighestBid, &a.BidCount, &available, &outcome, &finalPrice, &resolvedAt)
+	if err != nil {
+		return a, err
+	}
+	if a.EffectiveStatus == "active" && a.Format == "english" && available {
+		a.setMinimum(a.StartingPrice, *a.MinimumIncrement)
+	}
+	if outcome != nil {
+		a.Result = &publicResult{Outcome: *outcome, FinalPrice: finalPrice, ResolvedAt: *resolvedAt}
+	}
+	return a, nil
 }
 
 func (s *Service) listSellerAuctions(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +118,19 @@ func (s *Service) patchAuction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.changeAuction(w, r, patch.update)
+}
+
+func (s *Service) publishAuction(w http.ResponseWriter, r *http.Request) {
+	var input publication
+	if err := httpapi.ReadJSON(w, r, &input); err != nil {
+		httpapi.WriteFailure(w, r, err)
+		return
+	}
+	if input.ExpectedRevision.IsZero() {
+		httpapi.WriteFailure(w, r, httpapi.Invalid("Send the draft updated_at as expected_revision."))
+		return
+	}
+	s.changeAuction(w, r, input.publish)
 }
 
 func (s *Service) action(change auctionChange) http.HandlerFunc {

@@ -18,15 +18,13 @@ type publicAuction struct {
 	Currency         string           `json:"currency_code"`
 	StartingPrice    int64            `json:"starting_price_cents"`
 	MinimumIncrement int64            `json:"minimum_increment_cents"`
-	HighestBid       *int64           `json:"highest_bid_cents"`
-	BidCount         int64            `json:"bid_count"`
-	StartsAt         time.Time        `json:"starts_at"`
-	EndsAt           time.Time        `json:"ends_at"`
-	ClosedAt         *time.Time       `json:"closed_at"`
-	Status           string           `json:"status"`
-	EffectiveStatus  string           `json:"effective_status"`
-	BiddingOpen      bool             `json:"bidding_open"`
-	ServerTime       time.Time        `json:"server_time"`
+	englishBidState
+	StartsAt        time.Time  `json:"starts_at"`
+	EndsAt          time.Time  `json:"ends_at"`
+	ClosedAt        *time.Time `json:"closed_at"`
+	Status          string     `json:"status"`
+	EffectiveStatus string     `json:"effective_status"`
+	ServerTime      time.Time  `json:"server_time"`
 }
 
 type publicListing struct {
@@ -84,8 +82,8 @@ type cataloguePage struct {
 
 const publicAuctionFields = `
 	a.id, a.listing_snapshot, sf.id, sf.name, a.format, a.currency_code,
-	a.starting_price_cents, a.minimum_increment_cents, b.highest, b.bid_count,
-	a.starts_at, a.ends_at, a.closed_at, a.status, statement_timestamp()`
+	a.starting_price_cents, a.minimum_increment_cents, highest.amount_cents, b.bid_count,
+	a.starts_at, a.ends_at, a.closed_at, a.status, statement_timestamp(), l.sale_state = 'available'`
 
 const publicAuctionSource = `
 	FROM auctions a JOIN listings l ON l.id = a.listing_id JOIN storefronts sf ON sf.id = l.storefront_id`
@@ -93,17 +91,36 @@ const publicAuctionSource = `
 const publicAuctionVisibility = `
 	sf.status = 'active' AND a.format = 'english' AND a.listing_snapshot IS NOT NULL AND a.starts_at IS NOT NULL`
 
-const publicBidStats = `
+const effectiveStatusSQL = `
+	CASE WHEN a.status = 'active' AND a.ends_at <= statement_timestamp() THEN 'expired' ELSE a.status END`
+
+const englishHighestBidJoin = `
+	LEFT JOIN bids highest ON highest.auction_id = a.id AND highest.id = a.current_highest_bid_id AND a.format = 'english'`
+
+const englishBidStats = englishHighestBidJoin + `
 	CROSS JOIN LATERAL (
-		SELECT max(amount_cents) AS highest, count(*) AS bid_count FROM bids WHERE auction_id = a.id
+		SELECT count(*) AS bid_count FROM bids WHERE auction_id = a.id AND a.format = 'english'
 	) b`
+
+type englishBidState struct {
+	HighestBid     *int64 `json:"highest_bid_cents"`
+	BidCount       int64  `json:"bid_count"`
+	MinimumNextBid *int64 `json:"minimum_next_bid_cents"`
+	BiddingOpen    bool   `json:"bidding_open"`
+}
+
+func (b *englishBidState) setMinimum(start, increment int64) {
+	b.MinimumNextBid = minimumBid(start, increment, b.HighestBid)
+	b.BiddingOpen = b.MinimumNextBid != nil
+}
 
 func scanPublicAuction(row pgx.Row, item *publicAuction, extra ...any) error {
 	var snapshot listingSnapshot
+	var available bool
 	err := row.Scan(append([]any{
 		&item.ID, &snapshot, &item.Storefront.ID, &item.Storefront.Name, &item.Format, &item.Currency,
 		&item.StartingPrice, &item.MinimumIncrement, &item.HighestBid, &item.BidCount, &item.StartsAt,
-		&item.EndsAt, &item.ClosedAt, &item.Status, &item.ServerTime,
+		&item.EndsAt, &item.ClosedAt, &item.Status, &item.ServerTime, &available,
 	}, extra...)...)
 	if err != nil {
 		return err
@@ -111,9 +128,10 @@ func scanPublicAuction(row pgx.Row, item *publicAuction, extra ...any) error {
 	item.Listing = snapshot.public(item.ID)
 	item.EffectiveStatus = item.Status
 	if item.Status == "active" {
-		item.BiddingOpen = item.ServerTime.Before(item.EndsAt)
-		if !item.BiddingOpen {
+		if !item.ServerTime.Before(item.EndsAt) {
 			item.EffectiveStatus = "expired"
+		} else if available {
+			item.setMinimum(item.StartingPrice, item.MinimumIncrement)
 		}
 	}
 	return nil
@@ -130,12 +148,12 @@ func (s *Service) listPublicAuctions(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteFailure(w, r, err)
 		return
 	}
-	rows, err := s.db.Query(r.Context(), "SELECT "+publicAuctionFields+publicAuctionSource+publicBidStats+
+	rows, err := s.db.Query(r.Context(), "SELECT "+publicAuctionFields+publicAuctionSource+englishBidStats+
 		" WHERE "+publicAuctionVisibility+`
 			AND a.status = 'active' AND a.ends_at > statement_timestamp()
 			AND ($1::bigint = 0 OR a.listing_snapshot->>'category_id' = $1::bigint::text)
 			AND ($2::text = '' OR strpos(lower(a.listing_snapshot->>'title'), lower($2)) > 0)
-			AND COALESCE(b.highest, a.starting_price_cents) BETWEEN $3 AND $4
+			AND COALESCE(highest.amount_cents, a.starting_price_cents) BETWEEN $3 AND $4
 		ORDER BY `+query.orderBy+" LIMIT $5 OFFSET $6",
 		query.categoryID, query.search, query.minPrice, query.maxPrice, query.limit+1, query.offset)
 	if err != nil {
@@ -168,7 +186,7 @@ func (s *Service) getPublicAuction(w http.ResponseWriter, r *http.Request) {
 	var finalPrice *int64
 	var resolvedAt *time.Time
 	err = scanPublicAuction(s.db.QueryRow(r.Context(), "SELECT "+publicAuctionFields+`,
-		result.outcome, result.final_price_cents, result.resolved_at`+publicAuctionSource+publicBidStats+`
+		result.outcome, result.final_price_cents, result.resolved_at`+publicAuctionSource+englishBidStats+`
 		LEFT JOIN auction_results result ON result.auction_id = a.id AND a.status = 'ended'
 		WHERE `+publicAuctionVisibility+" AND a.id = $1", id),
 		&detail.publicAuction, &outcome, &finalPrice, &resolvedAt)

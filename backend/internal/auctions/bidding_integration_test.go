@@ -44,7 +44,7 @@ func (f *fixture) bidAsync(actor string, id int64, key string, amount int64) <-c
 
 func (f *fixture) openBidAuction() sellerAuction {
 	draft := f.draft("owner", f.listing("owner", "Dungeon dice", "dice").ID, 2500)
-	return decode[sellerAuction](f.t, f.request("owner", "POST", auctionPath(draft.ID)+"/publish", nil, 200))
+	return decode[sellerAuction](f.t, f.request("owner", "POST", auctionPath(draft.ID)+"/publish", publication{ExpectedRevision: draft.UpdatedAt}, 200))
 }
 
 func TestBidAuthorizationAndRules(t *testing.T) {

@@ -73,9 +73,9 @@ func catalogueOrder(value string) string {
 	case "ending-soon":
 		return "a.ends_at ASC, a.id ASC"
 	case "price-asc":
-		return "COALESCE(b.highest, a.starting_price_cents) ASC, a.id ASC"
+		return "COALESCE(highest.amount_cents, a.starting_price_cents) ASC, a.id ASC"
 	case "price-desc":
-		return "COALESCE(b.highest, a.starting_price_cents) DESC, a.id ASC"
+		return "COALESCE(highest.amount_cents, a.starting_price_cents) DESC, a.id ASC"
 	case "most-bids":
 		return "b.bid_count DESC, a.id ASC"
 	default:
