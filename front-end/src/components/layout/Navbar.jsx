@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Clock, LayoutGrid, Moon, Sun } from "lucide-react";
 import "./Navbar.css";
+import NavbarAccount from "./NavbarAccount";
 import logo from "../../assets/logo_temporary.png";
 import { categories } from "../../constants/categories";
 import { useTheme } from "../../hooks/useTheme";
@@ -53,8 +54,7 @@ export default function Navbar() {
           >
             {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           </button>
-          <Link to="/login" className="btn btn--ghost">Log in</Link>
-          <Link to="/signup" className="btn btn--primary">Sign up</Link>
+          <NavbarAccount />
         </div>
       </div>
 

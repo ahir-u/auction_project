@@ -29,6 +29,7 @@ services:
         condition: service_healthy
     environment:
       HTTP_ADDR: "0.0.0.0:8080"
+      AUTH_ALLOW_INSECURE_COOKIE: "${AUTH_ALLOW_INSECURE_COOKIE:-0}"
       PGHOST: db
       PGPORT: "5432"
       PGDATABASE: "${POSTGRES_DB:?Set POSTGRES_DB in .env}"

@@ -1,0 +1,127 @@
+.auth-page {
+  flex: 1;
+  padding-block: clamp(24px, 6vw, 72px);
+}
+
+.auth-panel {
+  max-width: 480px;
+  margin-inline: auto;
+  padding: clamp(20px, 5vw, 36px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.auth-panel h1 {
+  margin: 0 0 24px;
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  line-height: 1.15;
+}
+
+.auth-fields,
+.auth-form__row {
+  display: grid;
+  gap: 16px;
+}
+
+.auth-fields {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.auth-form__row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.auth-form label {
+  display: grid;
+  gap: 4px;
+}
+
+.auth-form input,
+.auth-form select {
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.auth-panel .btn {
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--border);
+}
+
+.auth-panel .btn--primary {
+  border-color: var(--primary);
+}
+
+.auth-panel .btn--ghost {
+  background: transparent;
+  justify-self: start;
+}
+
+.auth-panel :is(input, select, button, a):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.auth-panel button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.auth-panel small,
+.auth-footer,
+.account-details dt {
+  color: var(--text-soft);
+}
+
+.auth-notice {
+  padding: 8px 12px;
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+}
+
+.auth-panel > p {
+  margin-bottom: 12px;
+}
+
+.auth-footer {
+  margin-top: 20px;
+}
+
+.auth-footer a {
+  color: var(--primary-text);
+  text-underline-offset: 0.15em;
+}
+
+.account-details {
+  margin: 0;
+}
+
+.account-details > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.account-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 410px) {
+  .auth-form__row {
+    grid-template-columns: 1fr;
+  }
+}
