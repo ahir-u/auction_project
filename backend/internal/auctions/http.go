@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/ahir-u/auction_project/backend/internal/auth"
+	"github.com/ahir-u/auction_project/backend/internal/httpapi"
 	"github.com/ahir-u/auction_project/backend/internal/marketplace"
 	"github.com/ahir-u/auction_project/backend/internal/storage"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,4 +29,13 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, sessions *auth.Service) {
 	seller("PATCH /api/auctions/{id}", s.patchAuction)
 	seller("POST /api/auctions/{id}/publish", s.action(publish))
 	seller("POST /api/auctions/{id}/cancel", s.action(cancel))
+	public := func(pattern string, handler http.HandlerFunc) {
+		mux.Handle(pattern, httpapi.WithDeadline(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			handler(w, r)
+		})))
+	}
+	public("GET /api/auctions", s.listPublicAuctions)
+	public("GET /api/auctions/{id}", s.getPublicAuction)
+	public("GET /api/auctions/{id}/images/{position}", s.getPublishedImage)
 }
