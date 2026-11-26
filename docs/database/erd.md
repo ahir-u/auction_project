@@ -1,6 +1,6 @@
-# Auction Platform — Entity Relationship Diagram (schema v0.5)
+# Auction Platform — Entity Relationship Diagram (schema v0.6)
 
-Schema v0.5 adds sessions to the approved v0.4 **English-auction MVP** baseline. IDs are PostgreSQL `BIGINT GENERATED ALWAYS AS IDENTITY` on root entities; child profile and junction tables inherit their identifiers from parent rows. Amounts are integer **USD cents**; timestamps are `TIMESTAMPTZ`.
+Schema v0.6 adds email verification tokens to v0.5 sessions and the approved v0.4 **English-auction MVP** baseline. IDs are PostgreSQL `BIGINT GENERATED ALWAYS AS IDENTITY` on root entities; child profile and junction tables inherit their identifiers from parent rows. Amounts are integer **USD cents**; timestamps are `TIMESTAMPTZ`.
 
 ```mermaid
 erDiagram
@@ -8,6 +8,7 @@ erDiagram
     USERS ||--o| SELLER_PROFILES : "seller account"
     USERS ||--o{ AUCTION_EVENTS : "acts in"
     USERS ||--o{ SESSIONS : "authenticates through"
+    USERS ||--o| EMAIL_VERIFICATION_TOKENS : "has outstanding token"
     USERS ||--o{ NOTIFICATIONS : "receives"
     STOREFRONTS ||--o{ SELLER_PROFILES : "has members"
     STOREFRONTS ||--o{ LISTINGS : "owns"
@@ -47,6 +48,14 @@ erDiagram
     SESSIONS {
         bigint id PK
         bigint user_id FK
+        bytea token_hash UK
+        timestamptz created_at
+        timestamptz expires_at
+    }
+    EMAIL_VERIFICATION_TOKENS {
+        bigint id PK
+        bigint user_id FK, UK
+        text email
         bytea token_hash UK
         timestamptz created_at
         timestamptz expires_at
