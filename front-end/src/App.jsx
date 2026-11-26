@@ -5,12 +5,14 @@ import Catalogue from "./pages/public/catalogue";
 import NotFound from "./pages/public/notfound/NotFound";
 import Account from "./pages/auth/Account";
 import AuthForm from "./pages/auth/AuthForm";
+import VerifyEmail from "./pages/auth/VerifyEmail";
 import AuctionDetail from "./pages/public/auction/AuctionDetail";
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/verify-email" element={<VerifyEmail />} />
         <Route element={<PublicLayout />}>
           <Route path="/" element={<Home />} />
           <Route path="/category/:categoryId" element={<Catalogue />} />

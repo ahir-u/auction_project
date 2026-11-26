@@ -125,3 +125,14 @@
     grid-template-columns: 1fr;
   }
 }
+
+.verification-notice {
+  margin-bottom: 20px;
+  padding: 12px 0 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.verification-notice h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
