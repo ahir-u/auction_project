@@ -30,10 +30,10 @@ const (
 )
 
 var (
-	invalidImage    = &problem{415, "invalid_image", "Choose a valid still JPEG, PNG, or WebP image."}
-	imageDimensions = &problem{422, "image_dimensions", "Images must be at most 4096 pixels on either side and 12 megapixels."}
-	imageTooLarge   = &problem{413, "image_too_large", "Images must be at most 5 MiB."}
-	imageLimit      = &problem{409, "image_limit", "A listing can have at most five images."}
+	invalidImage    = &problem{Status: 415, Code: "invalid_image", Message: "Choose a valid still JPEG, PNG, or WebP image."}
+	imageDimensions = &problem{Status: 422, Code: "image_dimensions", Message: "Images must be at most 4096 pixels on either side and 12 megapixels."}
+	imageTooLarge   = &problem{Status: 413, Code: "image_too_large", Message: "Images must be at most 5 MiB."}
+	imageLimit      = &problem{Status: 409, Code: "image_limit", Message: "A listing can have at most five images."}
 )
 
 func readUpload(w http.ResponseWriter, r *http.Request) ([]byte, error) {
