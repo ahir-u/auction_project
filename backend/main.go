@@ -15,15 +15,34 @@ import (
 
 	"github.com/ahir-u/auction_project/backend/internal/auth"
 	"github.com/ahir-u/auction_project/backend/internal/mailer"
+	"github.com/ahir-u/auction_project/backend/internal/marketplace"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := serve(ctx); err != nil {
+	if err := run(ctx, os.Args[1:]); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func run(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return serve(ctx)
+	}
+	if len(args) != 1 || args[0] != "seed-categories" {
+		return errors.New("usage: auction-backend [seed-categories]")
+	}
+	pool, err := openDatabase(ctx)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := marketplace.SeedCategories(ctx, pool); err != nil {
+		return fmt.Errorf("seed categories: %w", err)
+	}
+	return nil
 }
 
 func serve(ctx context.Context) error {
@@ -64,6 +83,7 @@ func serve(ctx context.Context) error {
 	}
 	mux := newHandler(pool.Ping)
 	authService.RegisterRoutes(mux)
+	marketplace.New(pool).RegisterRoutes(mux, authService)
 
 	server := &http.Server{
 		Handler:           auth.ProtectCrossOrigin(mux),
