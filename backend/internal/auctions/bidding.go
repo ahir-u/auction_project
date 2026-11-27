@@ -10,6 +10,7 @@ import (
 	"github.com/ahir-u/auction_project/backend/internal/auth"
 	"github.com/ahir-u/auction_project/backend/internal/httpapi"
 	"github.com/ahir-u/auction_project/backend/internal/notifications"
+	"github.com/ahir-u/auction_project/backend/internal/orders"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -143,6 +144,9 @@ func (s *Service) placeBid(ctx context.Context, id, bidderID int64, key string, 
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
+		if amount > orders.PaymentLimitCents {
+			return bidLimitReached
+		}
 		if auction.Format != "english" {
 			return unsupportedFormat
 		}
@@ -252,12 +256,12 @@ func validateBidPrice(ctx context.Context, tx pgx.Tx, auction lockedAuction, id,
 
 func minimumBid(start, increment int64, highest *int64) *int64 {
 	if highest == nil {
-		if start < 1 || start > maxSafeCents {
+		if start < 1 || start > orders.PaymentLimitCents {
 			return nil
 		}
 		return &start
 	}
-	if *highest < 1 || *highest > maxSafeCents || increment < 1 || increment > maxSafeCents-*highest {
+	if *highest < 1 || *highest > orders.PaymentLimitCents || increment < 1 || increment > orders.PaymentLimitCents-*highest {
 		return nil
 	}
 	minimum := *highest + increment

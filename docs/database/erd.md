@@ -1,6 +1,6 @@
-# Auction Platform — Entity Relationship Diagram (schema v0.6)
+# Auction Platform — Entity Relationship Diagram (schema v0.7)
 
-Schema v0.6 adds email verification tokens to v0.5 sessions and the approved v0.4 **English-auction MVP** baseline. IDs are PostgreSQL `BIGINT GENERATED ALWAYS AS IDENTITY` on root entities; child profile and junction tables inherit their identifiers from parent rows. Amounts are integer **USD cents**; timestamps are `TIMESTAMPTZ`.
+Schema v0.7 adds orders and payment attempts to the approved **English-auction MVP** baseline. IDs are PostgreSQL `BIGINT GENERATED ALWAYS AS IDENTITY` on root entities; child profile and junction tables inherit their identifiers from parent rows. Amounts are integer **USD cents**; timestamps are `TIMESTAMPTZ`.
 
 ```mermaid
 erDiagram
@@ -24,6 +24,10 @@ erDiagram
     BUYER_PROFILES ||--o{ FAVORITES : "saves"
     LISTINGS ||--o{ FAVORITES : "is saved"
     AUCTIONS ||--o{ AUCTION_EVENTS : "records"
+    AUCTION_RESULTS ||--o| ORDERS : "creates purchase for winner"
+    BUYER_PROFILES ||--o{ ORDERS : "owes payment"
+    STOREFRONTS ||--o{ ORDERS : "sells through"
+    ORDERS ||--o{ PAYMENTS : "has attempts"
 
     USERS {
         bigint id PK
@@ -128,6 +132,31 @@ erDiagram
         text event_type
         jsonb details
     }
+    ORDERS {
+        bigint id PK
+        bigint auction_id FK,UK
+        bigint buyer_id FK
+        bigint storefront_id FK
+        bigint amount_cents
+        varchar currency_code
+        text status
+        timestamptz paid_at
+    }
+    PAYMENTS {
+        bigint id PK
+        bigint order_id FK
+        text provider
+        text merchant_id
+        text provider_order_id
+        text provider_capture_id
+        uuid create_request_id UK
+        uuid capture_request_id UK
+        bigint amount_cents
+        varchar currency_code
+        text status
+        timestamptz next_check_at
+        timestamptz completed_at
+    }
     NOTIFICATIONS {
         bigint id PK
         bigint user_id FK
@@ -145,8 +174,8 @@ erDiagram
 - The image-order uniqueness constraint is deferrable, allowing display-order swaps within a transaction. Published auctions cannot be deleted and English auctions cannot end before their deadline.
 - New English bids from the current highest bidder are rejected; idempotent replays return their prior result.
 - The bid ledger is append-only; `auctions.current_highest_bid_id` is a same-auction reference for English auctions, not a replacement for bid history.
-- The outcome is separate from the auction lifecycle. A selected winner is **not** a completed payment or order.
+- Winner selection reserves the listing and creates an awaiting-payment order. Verified capture completes the payment and purchase.
 - `auction_results.winning_bid_id` is nullable for unsold auctions and is checked against the same auction through a composite foreign key.
-- `notifications` stores private inbox entries and read state for auction events. Orders and payments are future features.
+- `notifications` stores private inbox entries and read state for auction and payment events. A payment attempt must use the parent order’s exact amount and currency. At most one unresolved attempt and one completed attempt may exist per order.
 
 The diagram shows major columns only. **Use `schema.sql` for complete columns, constraints, indexes, and triggers.** Mermaid cardinality does not represent filtered indexes or transactional business rules.

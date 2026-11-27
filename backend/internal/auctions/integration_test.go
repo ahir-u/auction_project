@@ -63,7 +63,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(db.Close)
 	paths, err := filepath.Glob("../../migrations/*.up.sql")
-	if err != nil || len(paths) != 3 {
+	if err != nil || len(paths) != 4 {
 		t.Fatalf("find migrations: %v %v", paths, err)
 	}
 	f := &fixture{t: t, db: db, cookies: make(map[string]*http.Cookie)}
@@ -338,7 +338,8 @@ func TestPublicationAndCancellationLifecycle(t *testing.T) {
 func (f *fixture) addBid(auctionID, buyerID, amount int64) {
 	f.t.Helper()
 	f.exec(`INSERT INTO bids (auction_id, bidder_id, amount_cents, idempotency_key, accepted_at)
-		VALUES ($1, $2, $3, $4, clock_timestamp())`, auctionID, buyerID, amount, rand.Text())
+		SELECT id, $2, $3, $4, LEAST(clock_timestamp(), ends_at - interval '1 microsecond')
+		FROM auctions WHERE id = $1`, auctionID, buyerID, amount, rand.Text())
 }
 
 func (f *fixture) expire(id int64) {

@@ -18,7 +18,7 @@ cleanup() {
     if ! compose down --volumes; then
         result=1
     fi
-    rm -f "$scratch/empty.sql" "$scratch/reference.sql" "$scratch/actual.sql" "$scratch/v04.sql" "$scratch/v05.sql"
+    rm -f "$scratch/empty.sql" "$scratch/reference.sql" "$scratch/actual.sql" "$scratch/v04.sql" "$scratch/v05.sql" "$scratch/v06.sql"
     rmdir "$scratch"
     exit "$result"
 }
@@ -78,14 +78,41 @@ preserved_counts() {
 before_verification=$(preserved_counts)
 test "$before_verification" = '3|2|2|2|2'
 psql_db -d "$POSTGRES_DB" -c 'CREATE DATABASE auction_v06_reference'
-psql_db -d auction_v06_reference < docs/database/schema.sql
-migrate up
-migrate up
+sed '/^-- v0.7 /,$d' docs/database/schema.sql > "$scratch/v06.sql"
+psql_db -d auction_v06_reference < "$scratch/v06.sql"
+migrate up 1
 test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT version, dirty FROM public.schema_migrations')" = '3|f'
 schema_dump auction_v06_reference > "$scratch/reference.sql"
 schema_dump "$POSTGRES_DB" > "$scratch/actual.sql"
 diff -u "$scratch/reference.sql" "$scratch/actual.sql"
 psql_db -d "$POSTGRES_DB" < backend/migration-tests/verification-smoke.sql
+
+psql_db -d "$POSTGRES_DB" -c "UPDATE listings SET sale_state = 'available' WHERE sale_state = 'reserved'"
+if psql_db -d "$POSTGRES_DB" < backend/migrations/000004_orders_payments.up.sql; then
+    echo 'Migration 4 accepted inconsistent legacy winners'
+    exit 1
+fi
+test "$(psql_db -At -d "$POSTGRES_DB" -c "SELECT to_regclass('public.orders') IS NULL")" = t
+psql_db -d "$POSTGRES_DB" -c "
+    UPDATE listings SET sale_state = 'reserved' WHERE id IN (
+        SELECT a.listing_id FROM auctions a JOIN auction_results r ON r.auction_id = a.id WHERE r.outcome = 'winner_selected'
+    )"
+psql_db -d "$POSTGRES_DB" -c 'CREATE DATABASE auction_v07_reference'
+psql_db -d auction_v07_reference < docs/database/schema.sql
+migrate up
+migrate up
+test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT version, dirty FROM public.schema_migrations')" = '4|f'
+schema_dump auction_v07_reference > "$scratch/reference.sql"
+schema_dump "$POSTGRES_DB" > "$scratch/actual.sql"
+diff -u "$scratch/reference.sql" "$scratch/actual.sql"
+psql_db -d "$POSTGRES_DB" < backend/migration-tests/orders-smoke.sql
+
+migrate down 1
+test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT version, dirty FROM public.schema_migrations')" = '3|f'
+test "$(psql_db -At -d "$POSTGRES_DB" -c "SELECT count(*) FROM listings WHERE sale_state = 'reserved'")" = 1
+schema_dump auction_v06_reference > "$scratch/reference.sql"
+schema_dump "$POSTGRES_DB" > "$scratch/actual.sql"
+diff -u "$scratch/reference.sql" "$scratch/actual.sql"
 
 migrate down 1
 test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT version, dirty FROM public.schema_migrations')" = '2|f'
@@ -116,11 +143,23 @@ migrate up 1
 psql_db -d "$POSTGRES_DB" < backend/migration-tests/schema-smoke.sql
 migrate up 1
 psql_db -d "$POSTGRES_DB" < backend/migration-tests/sessions-smoke.sql
+migrate up 1
+psql_db -d "$POSTGRES_DB" < backend/migration-tests/verification-smoke.sql
 migrate up
 migrate version
-test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT version, dirty FROM public.schema_migrations')" = '3|f'
-schema_dump auction_v06_reference > "$scratch/reference.sql"
+test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT version, dirty FROM public.schema_migrations')" = '4|f'
+schema_dump auction_v07_reference > "$scratch/reference.sql"
 schema_dump "$POSTGRES_DB" > "$scratch/actual.sql"
 diff -u "$scratch/reference.sql" "$scratch/actual.sql"
-psql_db -d "$POSTGRES_DB" < backend/migration-tests/verification-smoke.sql
-printf '%s\n' 'PASS: v0.4, v0.5, and v0.6 match their references and roll back independently.'
+psql_db -d "$POSTGRES_DB" < backend/migration-tests/orders-smoke.sql
+psql_db -d "$POSTGRES_DB" -c "
+    INSERT INTO payments (order_id, provider, merchant_id, create_request_id, capture_request_id,
+        create_retry_until, retry_after, amount_cents, currency_code, status, created_at, updated_at)
+    SELECT id, 'paypal', 'TESTMERCHANT1', gen_random_uuid(), gen_random_uuid(),
+        now() + interval '5 hours', now(), amount_cents, currency_code, 'creating', now(), now() FROM orders"
+if psql_db -d "$POSTGRES_DB" < backend/migrations/000004_orders_payments.down.sql; then
+    echo 'Migration 4 rollback unexpectedly discarded a payment attempt'
+    exit 1
+fi
+test "$(psql_db -At -d "$POSTGRES_DB" -c 'SELECT count(*) FROM payments')" = 1
+printf '%s\n' 'PASS: v0.4 through v0.7 match their references, and v0.7 protects payment history.'

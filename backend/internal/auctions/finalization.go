@@ -7,6 +7,7 @@ import (
 
 	"github.com/ahir-u/auction_project/backend/internal/httpapi"
 	"github.com/ahir-u/auction_project/backend/internal/notifications"
+	"github.com/ahir-u/auction_project/backend/internal/orders"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -24,8 +25,14 @@ func (s *Service) finalizeAuction(ctx context.Context, id int64) (bool, error) {
 
 	var finalized bool
 	err = pgx.BeginTxFunc(ctx, s.db, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		var storefrontID int64
+		if err := tx.QueryRow(ctx, `
+			SELECT sf.id FROM storefronts sf JOIN listings l ON l.storefront_id = sf.id
+			WHERE l.id = $1 FOR KEY SHARE OF sf`, listingID).Scan(&storefrontID); err != nil {
+			return err
+		}
 		var saleState string
-		if err := tx.QueryRow(ctx, "SELECT sale_state FROM listings WHERE id = $1 FOR UPDATE", listingID).
+		if err := tx.QueryRow(ctx, "SELECT sale_state FROM listings WHERE id = $1 AND storefront_id = $2 FOR UPDATE", listingID, storefrontID).
 			Scan(&saleState); err != nil {
 			return err
 		}
@@ -71,6 +78,9 @@ func (s *Service) finalizeAuction(ctx context.Context, id int64) (bool, error) {
 		if auction.HighestBidID != nil {
 			if _, err := tx.Exec(ctx, `
 				UPDATE listings SET sale_state = 'reserved', updated_at = $2 WHERE id = $1`, listingID, resolvedAt); err != nil {
+				return err
+			}
+			if err := orders.CreateForWinner(ctx, tx, id); err != nil {
 				return err
 			}
 			details["winning_bid_id"] = httpapi.IDString(*auction.HighestBidID)
