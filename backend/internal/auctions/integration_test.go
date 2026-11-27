@@ -17,6 +17,7 @@ import (
 	"github.com/ahir-u/auction_project/backend/internal/auth"
 	"github.com/ahir-u/auction_project/backend/internal/httpapi"
 	"github.com/ahir-u/auction_project/backend/internal/marketplace"
+	"github.com/ahir-u/auction_project/backend/internal/notifications"
 	"github.com/ahir-u/auction_project/backend/internal/storage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -87,6 +88,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Cleanup(func() { f.files.Close() })
 	mux := http.NewServeMux()
 	sessions.RegisterRoutes(mux)
+	notifications.New(db).RegisterRoutes(mux, sessions)
 	marketplace.New(db, f.files).RegisterRoutes(mux, sessions)
 	f.auctions = New(db, f.files, nil)
 	f.auctions.RegisterRoutes(mux, sessions)

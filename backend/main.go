@@ -18,6 +18,7 @@ import (
 	"github.com/ahir-u/auction_project/backend/internal/auth"
 	"github.com/ahir-u/auction_project/backend/internal/mailer"
 	"github.com/ahir-u/auction_project/backend/internal/marketplace"
+	"github.com/ahir-u/auction_project/backend/internal/notifications"
 	"github.com/ahir-u/auction_project/backend/internal/realtime"
 	"github.com/ahir-u/auction_project/backend/internal/storage"
 )
@@ -92,6 +93,7 @@ func serve(ctx context.Context) error {
 	}
 	mux := newHandler(pool.Ping)
 	authService.RegisterRoutes(mux)
+	notifications.New(pool).RegisterRoutes(mux, authService)
 	storageDirectory := os.Getenv("LISTING_IMAGE_STORAGE_DIR")
 	if storageDirectory == "" {
 		storageDirectory = "./var/listing-images"
