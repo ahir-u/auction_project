@@ -44,6 +44,8 @@ The executable schema contains 15 tables. The first 13 form the v0.4 baseline.
 
 **Not implemented here:** order/checkout/payment flows, shipping, refunds, reserve prices, employee-grant configuration, proxy bids, bidding deposits, real-time infrastructure, format-specific Dutch/sealed rules, and media storage infrastructure. The `format` column recognizes the intended four mechanisms but the initial Go API must **reject every format other than `english`** until its rules are implemented and tested.
 
+The Go backend emits public auction invalidations after successful commits. PostgreSQL remains authoritative for bids and results, and the WebSocket transport uses no additional tables. [Real-time auction architecture](../api/realtime.md)
+
 ## 3. Principal entity boundaries
 
 ### Accounts and roles

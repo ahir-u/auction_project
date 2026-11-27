@@ -1,6 +1,6 @@
 # Auctions API
 
-The same-origin API uses the existing [authentication session](authentication.md) and origin protection for authenticated routes. IDs in paths and JSON are canonical positive decimal strings. Monetary fields are integer USD cents. Timestamps use RFC 3339 and come from PostgreSQL. Responses carry `Cache-Control: no-store`.
+The same-origin API uses the existing [authentication session](authentication.md) and origin protection for authenticated routes. IDs in paths and JSON are canonical positive decimal strings. Monetary fields are integer USD cents. Timestamps use RFC 3339 and come from PostgreSQL. Responses carry `Cache-Control: no-store`. Public auction-detail clients can subscribe to invalidations and reconcile through these REST routes. [WebSocket protocol](realtime.md)
 
 ## Seller routes
 
