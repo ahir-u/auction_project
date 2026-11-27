@@ -18,7 +18,8 @@ func TestPublicCatalogueFiltersAndVisibility(t *testing.T) {
 	f := newFixture(t)
 	f.register("owner", "seller")
 	hiddenOwner := f.register("hidden", "seller")
-	buyer := f.register("buyer", "buyer")
+	f.verifiedBuyer("buyer")
+	f.verifiedBuyer("buyer2")
 	empty := decode[cataloguePage](t, f.request("", "GET", "/api/auctions", nil, 200))
 	if empty.Items == nil || len(empty.Items) != 0 || empty.HasMore {
 		t.Fatalf("empty catalogue: %+v", empty)
@@ -27,11 +28,11 @@ func TestPublicCatalogueFiltersAndVisibility(t *testing.T) {
 	books := f.listing("owner", "Game book", "books")
 	early := f.draft("owner", dice.ID, 2500)
 	later := f.draft("owner", books.ID, 4900)
-	f.request("owner", "PATCH", auctionPath(later.ID), map[string]int{"duration_seconds": 3600}, 200)
-	f.request("owner", "POST", auctionPath(early.ID)+"/publish", nil, 200)
-	f.request("owner", "POST", auctionPath(later.ID)+"/publish", nil, 200)
-	f.addBid(early.ID, buyer.ID, 5600)
-	f.addBid(early.ID, buyer.ID, 6000)
+	later = decode[sellerAuction](t, f.request("owner", "PATCH", auctionPath(later.ID), map[string]int{"duration_seconds": 3600}, 200))
+	f.request("owner", "POST", auctionPath(early.ID)+"/publish", publication{ExpectedRevision: early.UpdatedAt}, 200)
+	f.request("owner", "POST", auctionPath(later.ID)+"/publish", publication{ExpectedRevision: later.UpdatedAt}, 200)
+	checkStatus(t, f.bid("buyer", early.ID, "public-first-key", 5600), 201)
+	checkStatus(t, f.bid("buyer2", early.ID, "public-second-key", 6000), 201)
 
 	draft := f.draft("owner", dice.ID, 100)
 	f.request("", "GET", auctionPath(draft.ID), nil, 404)
@@ -39,7 +40,7 @@ func TestPublicCatalogueFiltersAndVisibility(t *testing.T) {
 	f.request("owner", "POST", auctionPath(draft.ID)+"/cancel", nil, 200)
 	f.request("", "GET", auctionPath(draft.ID), nil, 404)
 	cancelled := f.draft("owner", f.listing("owner", "Cancelled lot", "dice").ID, 100)
-	f.request("owner", "POST", auctionPath(cancelled.ID)+"/publish", nil, 200)
+	f.request("owner", "POST", auctionPath(cancelled.ID)+"/publish", publication{ExpectedRevision: cancelled.UpdatedAt}, 200)
 	f.request("owner", "POST", auctionPath(cancelled.ID)+"/cancel", nil, 200)
 	cancelledView := decode[publicDetail](t, f.request("", "GET", auctionPath(cancelled.ID), nil, 200))
 	if cancelledView.Status != "cancelled" || cancelledView.BiddingOpen || cancelledView.Result != nil {
@@ -66,7 +67,7 @@ func TestPublicCatalogueFiltersAndVisibility(t *testing.T) {
 	}
 
 	hidden := f.draft("hidden", f.listing("hidden", "Hidden lot", "dice").ID, 100)
-	f.request("hidden", "POST", auctionPath(hidden.ID)+"/publish", nil, 200)
+	f.request("hidden", "POST", auctionPath(hidden.ID)+"/publish", publication{ExpectedRevision: hidden.UpdatedAt}, 200)
 	f.exec("UPDATE storefronts SET status = 'suspended' WHERE id = $1", hiddenOwner.Seller.StorefrontID)
 	f.request("", "GET", auctionPath(hidden.ID), nil, 404)
 
@@ -162,7 +163,7 @@ func TestPublishedImagesOutliveListingChanges(t *testing.T) {
 	f.request("owner", "GET", first.URL, nil, 200)
 	draft := f.draft("owner", listing.ID, 2500)
 	path := auctionPath(draft.ID)
-	f.request("owner", "POST", path+"/publish", nil, 200)
+	f.request("owner", "POST", path+"/publish", publication{ExpectedRevision: draft.UpdatedAt}, 200)
 
 	history := decode[publicDetail](t, f.request("", "GET", path, nil, 200))
 	if history.Listing.Title != "Original lot" || history.Listing.Description != "Original description." ||
@@ -193,7 +194,7 @@ func TestPublishedImagesOutliveListingChanges(t *testing.T) {
 	_, thirdBytes := f.upload("owner", listing.ID, 100)
 	newDraft := f.draft("owner", listing.ID, 3500)
 	newPath := auctionPath(newDraft.ID)
-	f.request("owner", "POST", newPath+"/publish", nil, 200)
+	f.request("owner", "POST", newPath+"/publish", publication{ExpectedRevision: newDraft.UpdatedAt}, 200)
 	newAuction := decode[publicDetail](t, f.request("", "GET", newPath, nil, 200))
 	if newAuction.Listing.Title != "Updated lot" || newAuction.Listing.Description != "New description." ||
 		newAuction.StartingPrice != 3500 || len(newAuction.Listing.Images) != 2 {

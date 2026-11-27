@@ -9,7 +9,7 @@ import { SellerError } from "../SellerMarketplace";
 import { auctionStatus } from "../auctionStatus";
 
 function Row({ auction }) {
-  const { id, effective_status: status } = auction;
+  const { id, effective_status: status, result } = auction;
   const manage = `/seller/auctions/${id}`;
   const live = status === "active";
 
@@ -25,8 +25,9 @@ function Row({ auction }) {
       </span>
 
       <span className="my-row__price">
-        {formatCents(auction.starting_price_cents, auction.currency_code)}
-        <small>Starting price</small>
+        {formatCents(result?.final_price_cents ?? auction.highest_bid_cents ?? auction.starting_price_cents, auction.currency_code)}
+        <small>{result?.outcome === "winner_selected" ? "Winning price" : auction.highest_bid_cents === null ? "Starting price" : "Highest bid"}</small>
+        {auction.starts_at && <small>{auction.bid_count} {auction.bid_count === 1 ? "bid" : "bids"}</small>}
       </span>
 
       <span className="my-row__status">
@@ -37,7 +38,8 @@ function Row({ auction }) {
           </>
         ) : (
           <>
-            <b>{auctionStatus[status]}</b>
+            <b>{result?.outcome === "winner_selected" ? "Winner selected"
+              : result?.outcome === "unsold" ? "Unsold" : auctionStatus[status]}</b>
             <small>{formatDate(auction.closed_at ?? auction.ends_at ?? auction.created_at)}</small>
           </>
         )}

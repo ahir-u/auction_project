@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -108,6 +109,9 @@ func (f *fixture) serve(actor, method, path string, value any) *httptest.Respons
 		}
 	}
 	request := httptest.NewRequest(method, path, bytes.NewReader(body))
+	if method == "POST" && path == "/api/auth/register" {
+		request.RemoteAddr = fmt.Sprintf("192.0.2.%d:1234", len(f.cookies)+1)
+	}
 	if value != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
@@ -228,9 +232,9 @@ func TestSellerAuctionPermissionsAndDraftEditing(t *testing.T) {
 	f.request("other", "GET", sellerPath, nil, 404)
 	f.request("employee", "GET", "/api/seller/auctions/"+httpapi.IDString(ownerDraft.ID), nil, 404)
 	f.request("owner", "GET", sellerPath, nil, 200)
-	f.request("", "POST", path+"/publish", nil, 401)
+	f.request("", "POST", path+"/publish", publication{ExpectedRevision: draft.UpdatedAt}, 401)
 	f.request("buyer", "POST", path+"/cancel", nil, 403)
-	f.request("other", "POST", path+"/publish", nil, 404)
+	f.request("other", "POST", path+"/publish", publication{ExpectedRevision: draft.UpdatedAt}, 404)
 	f.request("other", "POST", path+"/cancel", nil, 404)
 
 	ours := decode[[]sellerAuction](t, f.request("owner", "GET", "/api/seller/auctions", nil, 200))
@@ -250,9 +254,9 @@ func TestSellerAuctionPermissionsAndDraftEditing(t *testing.T) {
 	}
 
 	f.exec("UPDATE seller_profiles SET membership_status = 'disabled' WHERE user_id = $1", employee.ID)
-	f.request("employee", "POST", path+"/publish", nil, 403)
+	f.request("employee", "POST", path+"/publish", publication{ExpectedRevision: draft.UpdatedAt}, 403)
 	f.exec("UPDATE users SET status = 'suspended' WHERE id = $1", owner.ID)
-	f.request("owner", "POST", path+"/publish", nil, 401)
+	f.request("owner", "POST", path+"/publish", publication{ExpectedRevision: draft.UpdatedAt}, 401)
 }
 
 func TestPublicationAndCancellationLifecycle(t *testing.T) {
@@ -265,20 +269,20 @@ func TestPublicationAndCancellationLifecycle(t *testing.T) {
 
 	for _, state := range []string{"reserved", "sold"} {
 		f.exec("UPDATE listings SET sale_state = $2 WHERE id = $1", listing.ID, state)
-		errorCode(t, f.request("owner", "POST", path+"/publish", nil, 409), "listing_unavailable")
+		errorCode(t, f.request("owner", "POST", path+"/publish", publication{ExpectedRevision: draft.UpdatedAt}, 409), "listing_unavailable")
 	}
 	f.exec("UPDATE listings SET sale_state = 'available' WHERE id = $1", listing.ID)
 	before := clock(t, f.db)
-	active := decode[sellerAuction](t, f.request("owner", "POST", path+"/publish", nil, 200))
+	active := decode[sellerAuction](t, f.request("owner", "POST", path+"/publish", publication{ExpectedRevision: draft.UpdatedAt}, 200))
 	after := clock(t, f.db)
 	if active.Status != "active" || active.StartsAt.Before(before) || active.StartsAt.After(after) ||
 		active.EndsAt.Sub(*active.StartsAt) != 24*time.Hour || !active.UpdatedAt.Equal(*active.StartsAt) {
 		t.Fatalf("invalid publication clocks: %+v", active)
 	}
-	errorCode(t, f.request("owner", "POST", path+"/publish", nil, 409), "auction_not_draft")
+	errorCode(t, f.request("owner", "POST", path+"/publish", publication{ExpectedRevision: draft.UpdatedAt}, 409), "auction_not_draft")
 	errorCode(t, f.request("owner", "PATCH", path, map[string]int{"duration_seconds": 3600}, 409), "auction_not_draft")
 	draft2 := f.draft("owner", listing.ID, 2500)
-	errorCode(t, f.request("owner", "POST", auctionPath(draft2.ID)+"/publish", nil, 409), "listing_already_active")
+	errorCode(t, f.request("owner", "POST", auctionPath(draft2.ID)+"/publish", publication{ExpectedRevision: draft2.UpdatedAt}, 409), "listing_already_active")
 	dropped := decode[sellerAuction](t, f.request("owner", "POST", auctionPath(draft2.ID)+"/cancel", nil, 200))
 	if dropped.Status != "cancelled" || dropped.ClosedAt == nil || *dropped.CancelReason != "draft_discarded" || dropped.StartsAt != nil {
 		t.Fatalf("invalid discarded draft: %+v", dropped)
@@ -315,7 +319,7 @@ func TestPublicationAndCancellationLifecycle(t *testing.T) {
 
 	withBid := f.draft("owner", listing.ID, 3000)
 	withBidPath := auctionPath(withBid.ID)
-	f.request("owner", "POST", withBidPath+"/publish", nil, 200)
+	f.request("owner", "POST", withBidPath+"/publish", publication{ExpectedRevision: withBid.UpdatedAt}, 200)
 	f.addBid(withBid.ID, buyer.ID, 3200)
 	errorCode(t, f.request("owner", "POST", withBidPath+"/cancel", nil, 409), "auction_has_bids")
 
@@ -335,12 +339,17 @@ func (f *fixture) addBid(auctionID, buyerID, amount int64) {
 
 func (f *fixture) expire(id int64) {
 	f.t.Helper()
+	f.openWithRemainingTime(id, 0)
+}
+
+func (f *fixture) openWithRemainingTime(id int64, seconds float64) {
+	f.t.Helper()
 	f.exec(`
-		WITH instant AS MATERIALIZED (SELECT clock_timestamp() AS at)
+		WITH instant AS MATERIALIZED (SELECT clock_timestamp() + make_interval(secs => $2) AS at)
 		UPDATE auctions a SET status = 'active', starts_at = at - make_interval(secs => a.duration_seconds),
 			ends_at = at, listing_snapshot = jsonb_build_object('version', 1, 'title', l.title,
 				'description', l.description, 'item_condition', l.item_condition, 'category_id', c.id,
 				'category_name', c.name, 'is_bundle', l.is_bundle, 'city', l.city, 'images', '[]'::jsonb)
 		FROM instant, listings l JOIN categories c ON c.id = l.category_id
-		WHERE a.id = $1 AND a.listing_id = l.id`, id)
+		WHERE a.id = $1 AND a.listing_id = l.id`, id, seconds)
 }

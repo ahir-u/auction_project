@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -95,7 +96,8 @@ func serve(ctx context.Context) error {
 	}
 	defer imageFiles.Close()
 	marketplace.New(pool, imageFiles).RegisterRoutes(mux, authService)
-	auctions.New(pool, imageFiles).RegisterRoutes(mux, authService)
+	auctionService := auctions.New(pool, imageFiles)
+	auctionService.RegisterRoutes(mux, authService)
 
 	server := &http.Server{
 		Handler:           auth.ProtectCrossOrigin(mux),
@@ -111,15 +113,13 @@ func serve(ctx context.Context) error {
 	}
 	log.Printf("HTTP server listening on %s", listener.Addr())
 
-	cleanupCtx, cancelCleanup := context.WithCancel(ctx)
-	cleanupDone := make(chan struct{})
-	go func() {
-		defer close(cleanupDone)
-		authService.RunAuthCleanup(cleanupCtx)
-	}()
+	workerCtx, stopWorkers := context.WithCancel(ctx)
+	var workers sync.WaitGroup
+	workers.Go(func() { authService.RunAuthCleanup(workerCtx) })
+	workers.Go(func() { auctionService.RunFinalizer(workerCtx) })
 	defer func() {
-		cancelCleanup()
-		<-cleanupDone
+		stopWorkers()
+		workers.Wait()
 	}()
 
 	serveError := make(chan error, 1)

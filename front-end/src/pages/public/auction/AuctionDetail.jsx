@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Clock, Sparkles } from "lucide-react";
 import "./AuctionDetail.css";
-import { useMarketplaceResource } from "../../../hooks/useMarketplace";
+import useAuctionLiveState from "../../../hooks/useAuctionLiveState";
 import useAuctionCatalogue from "../../../hooks/useAuctionCatalogue";
 import { useCountdown } from "../../../hooks/useCountdown";
 import { formatCents } from "../../../utils/money";
 import { formatEndDate } from "../../../utils/time";
 import AuctionCard from "../../../components/auction/AuctionCard";
 import NotFound from "../notfound/NotFound";
+import BidForm from "./BidForm";
+import BidHistory from "./BidHistory";
 
 const CONDITIONS = { new: "New", like_new: "Like new", good: "Good", fair: "Fair", poor: "Poor" };
 const STATUS = {
@@ -19,25 +21,35 @@ const STATUS = {
 
 export default function AuctionDetail() {
   const { auctionId } = useParams();
-  const auction = useMarketplaceResource(`/api/auctions/${encodeURIComponent(auctionId)}`);
-  if (auction.status === 404) return <NotFound />;
+  return <AuctionDetailPage key={auctionId} auctionId={auctionId} />;
+}
+
+function AuctionDetailPage({ auctionId }) {
+  const auction = useAuctionLiveState(auctionId);
+  if (auction.status === 404) {
+    return (
+      <NotFound>
+        <BidForm auctionId={auctionId} currency="USD" minimumBid={null} refresh={auction.refresh} />
+      </NotFound>
+    );
+  }
   if (auction.loading) return <main className="auction-view"><p role="status">Loading auction…</p></main>;
-  if (auction.error) {
+  if (!auction.data && auction.error) {
     return (
       <main className="auction-view">
         <p role="alert">{auction.error}</p>
-        <button className="btn btn--ghost" type="button" onClick={auction.retry}>Try again</button>
+        <button className="btn btn--ghost" type="button" onClick={auction.refresh}>Try again</button>
       </main>
     );
   }
-  return <AuctionView key={auctionId} item={auction.data} receivedAt={auction.receivedAt} />;
+  return <AuctionView item={auction.data} receivedAt={auction.receivedAt} refresh={auction.refresh} refreshError={auction.error} />;
 }
 
-function AuctionView({ item, receivedAt }) {
+function AuctionView({ item, receivedAt, refresh, refreshError }) {
   const { listing, result, storefront } = item;
   const [photo, setPhoto] = useState(0);
-  const { expired, label } = useCountdown(item.ends_at, item.server_time, receivedAt, item.bidding_open);
-  const status = item.bidding_open && expired ? "expired" : item.effective_status;
+  const { expired, label } = useCountdown(item.ends_at, item.server_time, receivedAt, item.status === "active");
+  const status = item.status === "active" && expired ? "expired" : item.effective_status;
   const active = status === "active";
   const categoryPath = `/category/${listing.category_id}`;
   const related = useAuctionCatalogue(new URLSearchParams({ category_id: listing.category_id, limit: 5 }));
@@ -105,7 +117,13 @@ function AuctionView({ item, receivedAt }) {
             </div>
             {highest !== null && <p>Starting price {formatCents(item.starting_price_cents, item.currency_code)}</p>}
             <p>Minimum increment {formatCents(item.minimum_increment_cents, item.currency_code)}</p>
-            {active && <p className="bidbox__status">Bidding is unavailable in this release.</p>}
+            {active && item.minimum_next_bid_cents !== null && (
+              <p>Minimum next bid {formatCents(item.minimum_next_bid_cents, item.currency_code)}</p>
+            )}
+            {active && !item.bidding_open && <p className="bidbox__status">This auction is no longer accepting bids.</p>}
+            <BidForm auctionId={item.id} currency={item.currency_code}
+              minimumBid={active && item.bidding_open ? item.minimum_next_bid_cents : null} refresh={refresh} />
+            {refreshError && <p className="bidbox__status" role="status">Auction updates are temporarily unavailable.</p>}
             {result?.outcome === "unsold" && <p className="bidbox__status">This auction closed without a sale.</p>}
             {result?.outcome === "winner_selected" && (
               <p className="bidbox__status">Winning price {formatCents(result.final_price_cents, item.currency_code)}</p>
@@ -121,6 +139,8 @@ function AuctionView({ item, receivedAt }) {
           </dl>
         </div>
       </div>
+
+      <BidHistory item={item} />
 
       {similar.length > 0 && (
         <section className="auction-view__section" aria-labelledby="related-title">

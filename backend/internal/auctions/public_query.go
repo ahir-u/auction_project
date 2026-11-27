@@ -20,7 +20,6 @@ type catalogueQuery struct {
 }
 
 func parseCatalogueQuery(values url.Values) (catalogueQuery, error) {
-	const maxSafeCents = 1<<53 - 1
 	query := catalogueQuery{limit: 24, maxPrice: maxSafeCents}
 	for name, items := range values {
 		if len(items) != 1 {
@@ -74,9 +73,9 @@ func catalogueOrder(value string) string {
 	case "ending-soon":
 		return "a.ends_at ASC, a.id ASC"
 	case "price-asc":
-		return "COALESCE(b.highest, a.starting_price_cents) ASC, a.id ASC"
+		return "COALESCE(highest.amount_cents, a.starting_price_cents) ASC, a.id ASC"
 	case "price-desc":
-		return "COALESCE(b.highest, a.starting_price_cents) DESC, a.id ASC"
+		return "COALESCE(highest.amount_cents, a.starting_price_cents) DESC, a.id ASC"
 	case "most-bids":
 		return "b.bid_count DESC, a.id ASC"
 	default:

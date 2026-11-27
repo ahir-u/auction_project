@@ -13,6 +13,7 @@ import (
 )
 
 var (
+	staleDraftRevision    = &httpapi.Problem{Status: 409, Code: "stale_draft_revision", Message: "This draft changed. Refresh and review its terms before publishing."}
 	auctionNotDraft       = &httpapi.Problem{Status: 409, Code: "auction_not_draft", Message: "Only draft auctions can be edited or published."}
 	listingUnavailable    = &httpapi.Problem{Status: 409, Code: "listing_unavailable", Message: "This listing is reserved or sold."}
 	listingAlreadyActive  = &httpapi.Problem{Status: 409, Code: "listing_already_active", Message: "This listing already has an active auction."}
@@ -24,7 +25,10 @@ var (
 type lockedAuction struct {
 	Status string
 	terms
-	EndsAt *time.Time
+	EndsAt       *time.Time
+	ListingID    int64
+	HighestBidID *int64
+	UpdatedAt    time.Time
 }
 
 func lockAuction(ctx context.Context, tx pgx.Tx, user auth.User, id int64) (marketplace.Listing, lockedAuction, error) {
@@ -37,11 +41,22 @@ func lockAuction(ctx context.Context, tx pgx.Tx, user auth.User, id int64) (mark
 	if err != nil {
 		return listing, auction, err
 	}
-	err = tx.QueryRow(ctx, `
-		SELECT status, format, starting_price_cents, COALESCE(minimum_increment_cents, 0), duration_seconds, ends_at
-		FROM auctions WHERE id = $1 AND listing_id = $2 FOR UPDATE`, id, listing.ID).
-		Scan(&auction.Status, &auction.Format, &auction.StartingPrice, &auction.MinimumIncrement, &auction.Duration, &auction.EndsAt)
+	auction, err = lockAuctionRow(ctx, tx, id)
+	if err == nil && auction.ListingID != listing.ID {
+		err = pgx.ErrNoRows
+	}
 	return listing, auction, err
+}
+
+func lockAuctionRow(ctx context.Context, tx pgx.Tx, id int64) (lockedAuction, error) {
+	var auction lockedAuction
+	err := tx.QueryRow(ctx, `
+		SELECT status, format, starting_price_cents, COALESCE(minimum_increment_cents, 0),
+			duration_seconds, ends_at, listing_id, current_highest_bid_id, updated_at
+		FROM auctions WHERE id = $1 FOR UPDATE`, id).
+		Scan(&auction.Status, &auction.Format, &auction.StartingPrice, &auction.MinimumIncrement,
+			&auction.Duration, &auction.EndsAt, &auction.ListingID, &auction.HighestBidID, &auction.UpdatedAt)
+	return auction, err
 }
 
 func (s *Service) createDraft(ctx context.Context, user auth.User, listingID int64, input terms) (sellerAuction, error) {
@@ -91,15 +106,21 @@ func (p termsPatch) update(ctx context.Context, tx pgx.Tx, _ int64, id int64, _ 
 	}
 	_, err := tx.Exec(ctx, `
 		UPDATE auctions SET format = $2, starting_price_cents = $3, minimum_increment_cents = $4,
-			duration_seconds = $5, updated_at = clock_timestamp()
+			duration_seconds = $5, updated_at = GREATEST(clock_timestamp(), updated_at + INTERVAL '1 microsecond')
 		WHERE id = $1`, id, auction.Format, auction.StartingPrice, auction.MinimumIncrement, auction.Duration)
 	return err
 }
 
-func publish(ctx context.Context, tx pgx.Tx, actor, id int64, listing marketplace.Listing, auction lockedAuction) error {
+type publication struct {
+	ExpectedRevision time.Time `json:"expected_revision"`
+}
+
+func (p publication) publish(ctx context.Context, tx pgx.Tx, actor, id int64, listing marketplace.Listing, auction lockedAuction) error {
 	switch {
 	case auction.Status != "draft":
 		return auctionNotDraft
+	case !p.ExpectedRevision.Equal(auction.UpdatedAt):
+		return staleDraftRevision
 	case auction.Format != "english":
 		return unsupportedFormat
 	case listing.SaleState != "available":
@@ -131,7 +152,7 @@ func publish(ctx context.Context, tx pgx.Tx, actor, id int64, listing marketplac
 	if err != nil {
 		return err
 	}
-	return recordEvent(ctx, tx, id, actor, "auction_published", map[string]string{"from_status": "draft"}, startedAt)
+	return recordEvent(ctx, tx, id, &actor, "auction_published", map[string]string{"from_status": "draft"}, startedAt)
 }
 
 func cancel(ctx context.Context, tx pgx.Tx, actor, id int64, _ marketplace.Listing, auction lockedAuction) error {
@@ -162,11 +183,11 @@ func cancel(ctx context.Context, tx pgx.Tx, actor, id int64, _ marketplace.Listi
 	if err != nil {
 		return err
 	}
-	return recordEvent(ctx, tx, id, actor, "auction_cancelled",
+	return recordEvent(ctx, tx, id, &actor, "auction_cancelled",
 		map[string]string{"from_status": auction.Status, "reason": reason}, closedAt)
 }
 
-func recordEvent(ctx context.Context, tx pgx.Tx, id, actor int64, eventType string, details map[string]string, at time.Time) error {
+func recordEvent(ctx context.Context, tx pgx.Tx, id int64, actor *int64, eventType string, details map[string]string, at time.Time) error {
 	_, err := tx.Exec(ctx, `
 		INSERT INTO auction_events (auction_id, actor_user_id, event_type, details, created_at)
 		VALUES ($1, $2, $3, $4, $5)`, id, actor, eventType, details, at)

@@ -13,6 +13,15 @@ function durationText(seconds) {
   return presets[seconds] ?? `${seconds.toLocaleString()} seconds`;
 }
 
+function draftFields(auction) {
+  return {
+    listing: auction?.listing_id ?? "",
+    price: auction ? centsInput(auction.starting_price_cents) : "",
+    increment: auction?.minimum_increment_cents ? centsInput(auction.minimum_increment_cents) : "",
+    duration: auction?.duration_seconds ?? 86400,
+  };
+}
+
 export default function SellerAuctionEditor({ creating = false }) {
   const { id } = useParams();
   const auction = useMarketplaceResource(creating ? null : `/api/seller/auctions/${encodeURIComponent(id)}`);
@@ -40,12 +49,8 @@ function AuctionEditor({ original, listings }) {
   const request = useMarketplace();
   const navigate = useNavigate();
   const [auction, setAuction] = useState(original);
-  const [fields, setFields] = useState(() => ({
-    listing: original?.listing_id ?? "",
-    price: original ? centsInput(original.starting_price_cents) : "",
-    increment: original?.minimum_increment_cents ? centsInput(original.minimum_increment_cents) : "",
-    duration: original?.duration_seconds ?? 86400,
-  }));
+  const [fields, setFields] = useState(() => draftFields(original));
+  const [needsRefresh, setNeedsRefresh] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const editable = !auction || auction.status === "draft";
@@ -68,6 +73,23 @@ function AuctionEditor({ original, listings }) {
     setFeedback(null);
   }
 
+  async function refreshDraft() {
+    setBusy(true);
+    try {
+      const latest = await request(`/api/seller/auctions/${auction.id}`);
+      setAuction(latest);
+      setFields(draftFields(latest));
+      setNeedsRefresh(false);
+      setFeedback({ message: latest.status === "draft"
+        ? "Another tab changed this draft. Review the refreshed terms and confirm before publishing."
+        : "Auction state refreshed." });
+    } catch (error) {
+      setFeedback({ error: error.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function run(path, options, message) {
     setBusy(true);
     setFeedback(null);
@@ -77,10 +99,16 @@ function AuctionEditor({ original, listings }) {
         navigate(`/seller/auctions/${saved.id}`, { replace: true });
       } else {
         setAuction(saved);
+        setFields(draftFields(saved));
         setFeedback({ message });
       }
     } catch (error) {
-      setFeedback({ error: error.message });
+      if (error.code === "stale_draft_revision") {
+        setNeedsRefresh(true);
+        await refreshDraft();
+      } else {
+        setFeedback({ error: error.message });
+      }
     } finally {
       setBusy(false);
     }
@@ -100,7 +128,9 @@ function AuctionEditor({ original, listings }) {
   }
 
   function action(name, confirmation, message) {
-    if (window.confirm(confirmation)) run(`/api/auctions/${auction.id}/${name}`, { method: "POST" }, message);
+    if (!window.confirm(confirmation)) return;
+    const data = name === "publish" ? { expected_revision: auction.updated_at } : undefined;
+    void run(`/api/auctions/${auction.id}/${name}`, { method: "POST", data }, message);
   }
 
   return (
@@ -109,7 +139,7 @@ function AuctionEditor({ original, listings }) {
       {editable ? (
         <StartAuction fields={fields} listings={listings} listing={listing} title={title} price={price}
           increment={increment} currency={currency} durations={presets} durationLabel={durationText(fields.duration)}
-          busy={busy} clean={clean} onChange={change} onSubmit={save} />
+          busy={busy || needsRefresh} clean={clean} onChange={change} onSubmit={save} />
       ) : (
         <p>{auction.starts_at ? "Published auction terms are fixed." : "This draft was discarded."}</p>
       )}
@@ -119,9 +149,15 @@ function AuctionEditor({ original, listings }) {
           <h2 id="terms-heading">Auction terms</h2>
           <dl className="account-details">
             <div><dt>Format</dt><dd>English auction</dd></div>
-            <div><dt>Starting price</dt><dd>{price === null ? "—" : formatCents(price, currency)}</dd></div>
-            <div><dt>Minimum increment</dt><dd>{increment === null ? "—" : formatCents(increment, currency)}</dd></div>
-            <div><dt>Duration</dt><dd>{durationText(fields.duration)}</dd></div>
+            <div><dt>Starting price</dt><dd>{formatCents(auction.starting_price_cents, currency)}</dd></div>
+            <div><dt>Minimum increment</dt><dd>{auction.minimum_increment_cents === null ? "—" : formatCents(auction.minimum_increment_cents, currency)}</dd></div>
+            <div><dt>Duration</dt><dd>{durationText(auction.duration_seconds)}</dd></div>
+            {auction.starts_at && <div><dt>Accepted bids</dt><dd>{auction.bid_count}</dd></div>}
+            {auction.highest_bid_cents !== null && <div><dt>Highest bid</dt><dd>{formatCents(auction.highest_bid_cents, currency)}</dd></div>}
+            {auction.result && (
+              <div><dt>Result</dt><dd>{auction.result.outcome === "unsold" ? "Unsold"
+                : `Winner selected · ${formatCents(auction.result.final_price_cents, currency)}`}</dd></div>
+            )}
             {auction?.starts_at && <div><dt>Started</dt><dd>{dateTime.format(new Date(auction.starts_at))}</dd></div>}
             {auction?.ends_at && <div><dt>Deadline</dt><dd>{dateTime.format(new Date(auction.ends_at))}</dd></div>}
           </dl>
@@ -135,7 +171,10 @@ function AuctionEditor({ original, listings }) {
               <p>Publication starts the countdown immediately and fixes the auction terms and listing details.</p>
               {!auction.can_publish && <p>This listing is unavailable for publication.</p>}
               {auction.can_publish && !clean && <p>Save your changes before publishing.</p>}
-              <button className="btn btn--primary" type="button" disabled={busy || !clean || !auction.can_publish}
+              {needsRefresh && (
+                <button className="btn btn--ghost" type="button" disabled={busy} onClick={refreshDraft}>Refresh draft</button>
+              )}
+              <button className="btn btn--primary" type="button" disabled={busy || needsRefresh || !clean || !auction.can_publish}
                 onClick={() => action("publish", "Publish now? The countdown will start immediately and the terms will be fixed.", "Auction published.")}>
                 Publish auction
               </button>

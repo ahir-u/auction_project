@@ -27,7 +27,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, sessions *auth.Service) {
 	seller("GET /api/seller/auctions/{id}", s.getSellerAuction)
 	seller("POST /api/auctions", s.createAuction)
 	seller("PATCH /api/auctions/{id}", s.patchAuction)
-	seller("POST /api/auctions/{id}/publish", s.action(publish))
+	seller("POST /api/auctions/{id}/publish", s.publishAuction)
 	seller("POST /api/auctions/{id}/cancel", s.action(cancel))
 	public := func(pattern string, handler http.HandlerFunc) {
 		mux.Handle(pattern, httpapi.WithDeadline(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +35,13 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux, sessions *auth.Service) {
 			handler(w, r)
 		})))
 	}
+	buyer := func(pattern string, handler http.HandlerFunc) {
+		mux.Handle(pattern, httpapi.WithDeadline(sessions.Authenticate(auth.RequireAccountType(auth.Buyer, handler))))
+	}
+	buyer("POST /api/auctions/{id}/bids", s.submitBid)
+	buyer("GET /api/buyer/bids", s.listBuyerBids)
 	public("GET /api/auctions", s.listPublicAuctions)
 	public("GET /api/auctions/{id}", s.getPublicAuction)
+	public("GET /api/auctions/{id}/bids", s.listPublicBids)
 	public("GET /api/auctions/{id}/images/{position}", s.getPublishedImage)
 }
