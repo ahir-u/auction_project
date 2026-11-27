@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import AuthProvider from "./context/AuthProvider";
+import NotificationsProvider from "./context/NotificationsProvider";
 import ThemeProvider from "./context/ThemeProvider";
 
 import './index.css'
@@ -9,7 +10,9 @@ import App from './App'
 createRoot(document.getElementById("root")).render(
   <ThemeProvider>
     <AuthProvider>
-      <App />
+      <NotificationsProvider>
+        <App />
+      </NotificationsProvider>
     </AuthProvider>
   </ThemeProvider>
 );

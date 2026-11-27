@@ -260,3 +260,15 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+.navbar__notifications {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 10px;
+}
+
+.navbar__notifications span {
+  color: var(--primary-text);
+  font-variant-numeric: tabular-nums;
+}

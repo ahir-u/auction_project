@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNotifications } from "../context/NotificationsContext";
 import { useMarketplace } from "./useMarketplace";
 
 const pollInterval = 4000;
@@ -8,6 +9,7 @@ const invalidationDelay = 100;
 
 export default function useAuctionRealtime(auctionId) {
   const request = useMarketplace();
+  const { refresh: refreshNotifications } = useNotifications();
   const subscription = useMemo(() => ({ auctionId, request }), [auctionId, request]);
   const [state, setState] = useState(null);
   const [connection, setConnection] = useState(null);
@@ -143,7 +145,10 @@ export default function useAuctionRealtime(auctionId) {
           setConnection({ subscription, status: "live" });
           void refresh();
         } else if (event.type === "auction.changed" && acknowledged && !invalidationTimer) {
-          invalidationTimer = setTimeout(refresh, invalidationDelay);
+          invalidationTimer = setTimeout(() => {
+            refreshNotifications();
+            void refresh();
+          }, invalidationDelay);
         }
       };
 
@@ -180,7 +185,7 @@ export default function useAuctionRealtime(auctionId) {
       window.removeEventListener("online", refreshOnReturn);
       document.removeEventListener("visibilitychange", refreshVisible);
     };
-  }, [subscription]);
+  }, [subscription, refreshNotifications]);
 
   const refresh = useCallback(() => refreshNow.current?.(), []);
   return {

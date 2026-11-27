@@ -16,7 +16,7 @@ export default function DashboardAccess({ type }) {
     );
   }
 
-  const allowed = type === "seller" ? hasSellerWorkspace(user) : user?.account_type === "buyer";
+  const allowed = !type || (type === "seller" ? hasSellerWorkspace(user) : user?.account_type === "buyer");
   if (!allowed) {
     return (
       <main className="seller-area">

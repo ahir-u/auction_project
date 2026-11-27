@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Bell } from "lucide-react";
+import { useNotifications } from "../../context/NotificationsContext";
 import { useAuth } from "../../context/AuthContext";
-import { dashboardPath } from "../../utils/dashboard";
+import { dashboardPath, notificationsPath } from "../../utils/dashboard";
 
 export default function NavbarAccount() {
   const { status, user, logout, restoreSession } = useAuth();
+  const { unreadCount } = useNotifications();
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
 
@@ -29,6 +32,11 @@ export default function NavbarAccount() {
         {dashboard !== "/account" && (
           <Link to={dashboard} className="btn btn--ghost">{user.account_type === "seller" ? "Sell" : "Dashboard"}</Link>
         )}
+        <Link to={notificationsPath(user)} className="btn btn--ghost navbar__notifications"
+          aria-label={unreadCount === undefined ? "Notifications" : `Notifications, ${unreadCount} unread`}>
+          <Bell size={18} aria-hidden="true" />
+          {unreadCount > 0 && <span aria-hidden="true">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+        </Link>
         <Link to="/account" className="btn btn--ghost">Account</Link>
         <button type="button" className="btn btn--ghost navbar__auth-button" onClick={handleLogout} disabled={loggingOut}>
           {loggingOut ? "Logging out…" : "Log out"}

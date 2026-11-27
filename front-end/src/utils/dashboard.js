@@ -8,3 +8,8 @@ export function dashboardPath(user) {
   if (user?.account_type === "buyer") return "/buyer";
   return hasSellerWorkspace(user) ? "/seller/auctions" : "/account";
 }
+
+export function notificationsPath(user) {
+  if (user?.account_type === "buyer") return "/buyer/notifications";
+  return hasSellerWorkspace(user) ? "/seller/notifications" : "/notifications";
+}

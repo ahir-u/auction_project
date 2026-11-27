@@ -16,6 +16,7 @@ import SellerProfile from "./pages/public/sellerProfile/SellerProfile";
 import SellerListingEditor from "./pages/seller/SellerListingEditor";
 import MyAuctions from "./pages/seller/myAuctions/MyAuctions";
 import SellerAuctionEditor from "./pages/seller/SellerAuctionEditor";
+import NotificationInbox from "./pages/notifications/NotificationInbox";
 import SellerStorefront from "./pages/seller/SellerStorefront";
 
 export default function App() {
@@ -32,9 +33,13 @@ export default function App() {
           <Route path="/signup" element={<AuthForm key="signup" mode="signup" />} />
           <Route path="/account" element={<Account />} />
           <Route path="/sellers/:sellerId" element={<SellerProfile />} />
+          <Route element={<DashboardAccess />}>
+            <Route path="/notifications" element={<main className="seller-area"><NotificationInbox /></main>} />
+          </Route>
           <Route element={<DashboardAccess type="buyer" />}>
             <Route path="/buyer" element={<BuyerLayout />}>
               <Route index element={<BuyerDashboard />} />
+              <Route path="notifications" element={<NotificationInbox />} />
               <Route path=":section" element={<BuyerActivity />} />
               <Route path="*" element={<NotFound embedded />} />
             </Route>
@@ -48,6 +53,7 @@ export default function App() {
               <Route path="auctions" element={<MyAuctions />} />
               <Route path="auctions/new" element={<SellerAuctionEditor creating />} />
               <Route path="auctions/:id" element={<SellerAuctionEditor />} />
+              <Route path="notifications" element={<NotificationInbox />} />
               <Route path="storefront" element={<SellerStorefront />} />
             </Route>
           </Route>
