@@ -127,13 +127,15 @@ func (h *Hub) run() {
 
 func (h *Hub) dispatch(sweep bool) {
 	h.mu.Lock()
-	selected := make(map[int64]*room)
-	dirty := make(map[int64]bool)
+	type roomCheck struct {
+		room  *room
+		dirty bool
+	}
+	var selected []roomCheck
 	var ids []int64
 	for id, r := range h.rooms {
 		if r.dirty || sweep {
-			selected[id] = r
-			dirty[id] = r.dirty
+			selected = append(selected, roomCheck{r, r.dirty})
 			ids = append(ids, id)
 			r.dirty = false
 		}
@@ -152,16 +154,17 @@ func (h *Hub) dispatch(sweep bool) {
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for id, r := range selected {
-		if h.rooms[id] != r {
+	for _, check := range selected {
+		r := check.room
+		if h.rooms[r.id] != r {
 			continue
 		}
-		status, visible := states[id]
+		status, visible := states[r.id]
 		for s := range r.subscribers {
 			switch {
 			case !visible:
 				s.cancel()
-			case dirty[id]:
+			case check.dirty:
 				if status != "active" {
 					s.terminal.Store(true)
 				}

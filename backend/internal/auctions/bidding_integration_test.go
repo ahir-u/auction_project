@@ -273,7 +273,7 @@ func TestBidAtExactDatabaseDeadline(t *testing.T) {
 		t.Fatalf("exact deadline fixture: at deadline=%t, err=%v", atDeadline, err)
 	}
 
-	service := New(pool, f.files)
+	service := New(pool, f.files, nil)
 	if _, _, err := service.placeBid(t.Context(), auction.ID, buyer.ID, "boundary-key", 2500); err != auctionExpired {
 		t.Fatalf("at exact deadline: %v", err)
 	}

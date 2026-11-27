@@ -29,13 +29,12 @@ func TestRoomBroadcastCoalescesAndIsolates(t *testing.T) {
 	defer h.leave(second)
 	defer h.leave(first)
 
-	for range 1000 {
+	for range 10 {
 		h.Notify(42)
+		awaitChange(t, first)
 	}
-	awaitChange(t, first)
-	awaitChange(t, second)
-	if len(first.changed) > 1 || len(second.changed) > 1 || len(other.changed) != 0 {
-		t.Fatal("a redundant notification overflowed its slot or crossed rooms")
+	if len(second.changed) != 1 || len(other.changed) != 0 {
+		t.Fatal("changes failed to coalesce for an unread connection or crossed rooms")
 	}
 }
 

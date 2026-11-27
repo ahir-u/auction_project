@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,10 +33,23 @@ func (h *Hub) Handler(appOrigin string) (http.Handler, error) {
 		if err != nil || configured.Hostname() == "" || configured.User != nil ||
 			configured.ForceQuery || configured.RawQuery != "" || strings.Contains(appOrigin, "#") ||
 			(configured.EscapedPath() != "" && configured.EscapedPath() != "/") ||
-			(configured.Scheme != "https" && !(configured.Scheme == "http" && loopback(configured.Hostname()))) {
+			strings.HasSuffix(configured.Host, ":") ||
+			(configured.Scheme != "https" && !(configured.Scheme == "http" && loopback(strings.ToLower(configured.Hostname())))) {
 			return nil, fmt.Errorf("APP_BASE_URL must be an HTTPS origin or a loopback HTTP origin")
 		}
-		origins = map[string]bool{configured.Scheme + "://" + configured.Host: true}
+		host := strings.ToLower(configured.Host)
+		if port := configured.Port(); port != "" {
+			number, err := strconv.Atoi(port)
+			if err != nil || number < 1 || number > 65535 {
+				return nil, fmt.Errorf("APP_BASE_URL has an invalid port")
+			}
+			if (configured.Scheme == "https" && number == 443) || (configured.Scheme == "http" && number == 80) {
+				host = strings.TrimSuffix(host, ":"+port)
+			} else {
+				host = strings.TrimSuffix(host, ":"+port) + ":" + strconv.Itoa(number)
+			}
+		}
+		origins = map[string]bool{configured.Scheme + "://" + host: true}
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

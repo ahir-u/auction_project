@@ -175,9 +175,25 @@ func requireDisconnected(t *testing.T, conn *websocket.Conn) {
 
 func TestConfiguredOriginValidation(t *testing.T) {
 	h := testHub(t, nil)
-	for _, origin := range []string{"https://example.org/auctions", "http://example.org", "https://example.org?x=1", "null"} {
+	for _, origin := range []string{"https://example.org/auctions", "http://example.org", "https://example.org?x=1", "https://example.org:65536", "null"} {
 		if _, err := h.Handler(origin); err == nil || !strings.Contains(err.Error(), "APP_BASE_URL") {
 			t.Fatalf("accepted invalid configuration %q (%v)", origin, err)
 		}
+	}
+}
+
+func TestConfiguredOriginUsesBrowserSerialization(t *testing.T) {
+	h := testHub(t, nil)
+	handler, err := h.Handler("https://Auction.Example:443/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest("GET", "http://internal/api/auctions/0/ws", nil)
+	request.Header.Set("Origin", testOrigin)
+	request.Header.Set("X-Forwarded-Host", "untrusted.example")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("valid origin should reach ID validation, got HTTP %d", recorder.Code)
 	}
 }

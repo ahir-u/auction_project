@@ -97,9 +97,11 @@ func serve(ctx context.Context) error {
 	}
 	defer imageFiles.Close()
 	marketplace.New(pool, imageFiles).RegisterRoutes(mux, authService)
-	auctionService := auctions.New(pool, imageFiles)
+	hub := realtime.New(func(ctx context.Context, ids []int64) (map[int64]string, error) {
+		return auctions.PublicAuctionStatuses(ctx, pool, ids)
+	})
+	auctionService := auctions.New(pool, imageFiles, hub.Notify)
 	auctionService.RegisterRoutes(mux, authService)
-	hub := realtime.New(auctionService.PublicAuctionStatuses)
 	defer hub.Shutdown()
 	subscriptions, err := hub.Handler(os.Getenv("APP_BASE_URL"))
 	if err != nil {

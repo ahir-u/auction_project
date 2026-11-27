@@ -81,6 +81,7 @@ func (s *Service) createDraft(ctx context.Context, user auth.User, listingID int
 
 func (s *Service) updateAuction(ctx context.Context, user auth.User, id int64, change auctionChange) (sellerAuction, error) {
 	var updated sellerAuction
+	var statusChanged bool
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		listing, auction, err := lockAuction(ctx, tx, user, id)
 		if err != nil {
@@ -90,8 +91,12 @@ func (s *Service) updateAuction(ctx context.Context, user auth.User, id int64, c
 			return err
 		}
 		updated, err = scanSellerAuction(tx.QueryRow(ctx, sellerAuctionQuery+" WHERE a.id = $1", id))
+		statusChanged = updated.Status != auction.Status
 		return err
 	})
+	if err == nil && statusChanged {
+		s.auctionChanged(id)
+	}
 	return updated, err
 }
 

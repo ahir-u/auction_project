@@ -96,7 +96,7 @@ func TestPublicBidHistoryAndBuyerActivity(t *testing.T) {
 	buyerActivityItem(t, f, "second", "awaiting_finalization")
 	f.exec("UPDATE storefronts SET status = 'suspended' WHERE id = $1", owner.Seller.StorefrontID)
 	f.request("", "GET", path+"/bids", nil, 404)
-	if changed, err := New(f.db, f.files).finalizeAuction(t.Context(), auction.ID); !changed || err != nil {
+	if changed, err := f.auctions.finalizeAuction(t.Context(), auction.ID); !changed || err != nil {
 		t.Fatalf("hidden storefront finalization: %t %v", changed, err)
 	}
 	for _, item := range []map[string]any{buyerActivityItem(t, f, "second", "won"), buyerActivityItem(t, f, "first", "lost")} {

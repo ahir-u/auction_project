@@ -11,12 +11,19 @@ import (
 )
 
 type Service struct {
-	db    *pgxpool.Pool
-	files storage.Store
+	db           *pgxpool.Pool
+	files        storage.Store
+	notifyChange func(int64)
 }
 
-func New(db *pgxpool.Pool, files storage.Store) *Service {
-	return &Service{db: db, files: files}
+func New(db *pgxpool.Pool, files storage.Store, notifyChange func(int64)) *Service {
+	return &Service{db: db, files: files, notifyChange: notifyChange}
+}
+
+func (s *Service) auctionChanged(id int64) {
+	if s.notifyChange != nil {
+		s.notifyChange(id)
+	}
 }
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux, sessions *auth.Service) {

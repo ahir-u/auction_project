@@ -4,10 +4,11 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func (s *Service) PublicAuctionStatuses(ctx context.Context, ids []int64) (map[int64]string, error) {
-	rows, err := s.db.Query(ctx, "SELECT a.id, a.status "+publicAuctionSource+
+func PublicAuctionStatuses(ctx context.Context, db *pgxpool.Pool, ids []int64) (map[int64]string, error) {
+	rows, err := db.Query(ctx, "SELECT a.id, a.status "+publicAuctionSource+
 		" WHERE "+publicAuctionVisibility+" AND a.id = ANY($1::bigint[])", ids)
 	if err != nil {
 		return nil, err

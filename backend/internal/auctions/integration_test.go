@@ -23,11 +23,12 @@ import (
 )
 
 type fixture struct {
-	t       *testing.T
-	db      *pgxpool.Pool
-	site    http.Handler
-	files   *storage.Local
-	cookies map[string]*http.Cookie
+	t        *testing.T
+	db       *pgxpool.Pool
+	auctions *Service
+	site     http.Handler
+	files    *storage.Local
+	cookies  map[string]*http.Cookie
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -87,7 +88,8 @@ func newFixture(t *testing.T) *fixture {
 	mux := http.NewServeMux()
 	sessions.RegisterRoutes(mux)
 	marketplace.New(db, f.files).RegisterRoutes(mux, sessions)
-	New(db, f.files).RegisterRoutes(mux, sessions)
+	f.auctions = New(db, f.files, nil)
+	f.auctions.RegisterRoutes(mux, sessions)
 	f.site = auth.ProtectCrossOrigin(mux)
 	return f
 }

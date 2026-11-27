@@ -57,7 +57,7 @@ func TestFinalizeUnsoldAndRelist(t *testing.T) {
 	f := newFixture(t)
 	f.register("owner", "seller")
 	auction := f.shortAuction(0)
-	service := New(f.db, f.files)
+	service := f.auctions
 	for i := 0; i < 2; i++ {
 		changed, err := service.finalizeAuction(t.Context(), auction.ID)
 		if err != nil || changed != (i == 0) {
@@ -74,7 +74,7 @@ func TestFinalizerSkipsUnexpiredAndCancelled(t *testing.T) {
 	f := newFixture(t)
 	f.register("owner", "seller")
 	auction := f.openBidAuction()
-	service := New(f.db, f.files)
+	service := f.auctions
 	for _, status := range []string{"active", "cancelled"} {
 		changed, err := service.finalizeAuction(t.Context(), auction.ID)
 		if changed || err != nil {
@@ -96,7 +96,7 @@ func TestFinalizationRollbackAndLedgerInvariant(t *testing.T) {
 	bid := decode[acceptedBid](t, response)
 	f.waitUntilDeadline(auction.ID)
 
-	service := New(f.db, f.files)
+	service := f.auctions
 	for _, constraint := range []struct{ table, predicate string }{
 		{"auction_results", "outcome <> 'winner_selected'"},
 		{"auction_events", "event_type <> 'auction_finalized'"},
@@ -147,7 +147,7 @@ func TestFinalizationWaitsForBidAndOnlyResolvesOnce(t *testing.T) {
 	bidPID := f.waitBlocked(gate.Conn().PgConn().PID())
 	f.waitUntilDeadline(auction.ID)
 
-	service := New(f.db, f.files)
+	service := f.auctions
 	type result struct {
 		changed bool
 		err     error
@@ -207,7 +207,7 @@ func TestFinalizationWorkerRecoversAndSkipsPoisonedCandidates(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		New(pool, f.files).RunFinalizer(ctx)
+		New(pool, f.files, nil).RunFinalizer(ctx)
 	}()
 	defer cancel()
 	assertFinalizationUnchanged(t, f, recovered)
@@ -313,7 +313,7 @@ func TestEnglishAuctionStress(t *testing.T) {
 	}
 	assertBidState(t, f, auction.ID, previousBidder, winningAmount, len(accepted))
 	f.waitUntilDeadline(auction.ID)
-	if changed, err := New(f.db, f.files).finalizeAuction(t.Context(), auction.ID); !changed || err != nil {
+	if changed, err := f.auctions.finalizeAuction(t.Context(), auction.ID); !changed || err != nil {
 		t.Fatalf("stress finalization changed=%t, err=%v", changed, err)
 	}
 	assertFinalResult(t, f, auction, "winner_selected", "reserved", &winningID, &winningAmount)
@@ -333,7 +333,7 @@ func TestFinalizationSweepRevisitsEarlierFailureWithNewBacklog(t *testing.T) {
 		f.shortAuction(0)
 	}
 
-	service := New(f.db, f.files)
+	service := f.auctions
 	cursor := service.finalizeOverdue(t.Context(), finalizationCandidate{})
 	if cursor.through == nil {
 		t.Fatal("a full sweep page lost its cutoff")
