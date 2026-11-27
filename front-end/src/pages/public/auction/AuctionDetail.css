@@ -108,6 +108,12 @@
   color: var(--primary-text, var(--primary));
   text-underline-offset: 0.18em;
 }
+.auction-view__connection {
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--text-soft, rgba(243, 233, 223, 0.8));
+}
+
 /* ---------- bid box ---------- */
 .bidbox {
   margin: 24px 0 26px;

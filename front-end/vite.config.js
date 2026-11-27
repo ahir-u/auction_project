@@ -8,7 +8,7 @@ const usePolling = process.env.DEV_WATCH_POLLING === '1'
 export default defineConfig({
   plugins: [react()],
   server: {
-    proxy: apiProxyTarget ? { '^/api(?:[/?]|$)': { target: apiProxyTarget, changeOrigin: false } } : undefined,
+    proxy: apiProxyTarget ? { '^/api(?:[/?]|$)': { target: apiProxyTarget, changeOrigin: false, ws: true } } : undefined,
     watch: usePolling ? { usePolling: true } : undefined,
   },
 })

@@ -80,6 +80,9 @@ func (s *Service) finalizeAuction(ctx context.Context, id int64) (bool, error) {
 		finalized = true
 		return nil
 	})
+	if err == nil && finalized {
+		s.auctionChanged(id)
+	}
 	return finalized && err == nil, err
 }
 

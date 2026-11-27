@@ -18,6 +18,7 @@ import (
 	"github.com/ahir-u/auction_project/backend/internal/auth"
 	"github.com/ahir-u/auction_project/backend/internal/mailer"
 	"github.com/ahir-u/auction_project/backend/internal/marketplace"
+	"github.com/ahir-u/auction_project/backend/internal/realtime"
 	"github.com/ahir-u/auction_project/backend/internal/storage"
 )
 
@@ -53,7 +54,12 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
+	canCloseResources := true
+	defer func() {
+		if canCloseResources {
+			pool.Close()
+		}
+	}()
 
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
@@ -94,18 +100,26 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("open listing image storage: %w", err)
 	}
-	defer imageFiles.Close()
+	defer func() {
+		if canCloseResources {
+			imageFiles.Close()
+		}
+	}()
 	marketplace.New(pool, imageFiles).RegisterRoutes(mux, authService)
-	auctionService := auctions.New(pool, imageFiles)
+	hub := realtime.New(func(ctx context.Context, ids []int64) (map[int64]string, error) {
+		return auctions.PublicAuctionStatuses(ctx, pool, ids)
+	})
+	auctionService := auctions.New(pool, imageFiles, hub.Notify)
 	auctionService.RegisterRoutes(mux, authService)
-
-	server := &http.Server{
-		Handler:           auth.ProtectCrossOrigin(mux),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       60 * time.Second,
+	defer hub.Shutdown()
+	subscriptions, err := hub.Handler(os.Getenv("APP_BASE_URL"))
+	if err != nil {
+		return err
 	}
+	mux.Handle("GET /api/auctions/{id}/ws", subscriptions)
+
+	server := newHTTPServer(auth.ProtectCrossOrigin(mux))
+	defer server.cancelRequests()
 
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -117,29 +131,22 @@ func serve(ctx context.Context) error {
 	var workers sync.WaitGroup
 	workers.Go(func() { authService.RunAuthCleanup(workerCtx) })
 	workers.Go(func() { auctionService.RunFinalizer(workerCtx) })
-	defer func() {
-		stopWorkers()
-		workers.Wait()
-	}()
 
 	serveError := make(chan error, 1)
 	go func() {
 		serveError <- server.Serve(listener)
 	}()
 
+	var runErr error
 	select {
 	case err := <-serveError:
-		return fmt.Errorf("serve HTTP: %w", err)
+		runErr = fmt.Errorf("serve HTTP: %w", err)
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			return errors.Join(fmt.Errorf("shut down HTTP server: %w", err), server.Close())
-		}
-		log.Print("HTTP server stopped")
-		return nil
 	}
+	stopWorkers()
+	canCloseResources, shutdownErr := server.shutdown(hub, &workers, httpShutdownTimeout)
+	log.Print("HTTP server stopped")
+	return errors.Join(runErr, shutdownErr)
 }
 
 func newHandler(ping func(context.Context) error) *http.ServeMux {

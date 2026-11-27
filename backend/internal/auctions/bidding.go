@@ -190,6 +190,9 @@ func (s *Service) placeBid(ctx context.Context, id, bidderID int64, key string, 
 	if err != nil && (writing || retryableBidError(err)) {
 		return acceptedBid{}, false, bidRetryable
 	}
+	if err == nil && writing {
+		s.auctionChanged(id)
+	}
 	return bid, replayed, err
 }
 

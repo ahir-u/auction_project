@@ -1,13 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMarketplaceResource } from "../../../hooks/useMarketplace";
 import { formatCents } from "../../../utils/money";
 import { formatEndDate } from "../../../utils/time";
 
 const pageSize = 10;
 
-export default function BidHistory({ item }) {
+export default function BidHistory({ item, refresh }) {
   const [offset, setOffset] = useState(0);
   const history = useMarketplaceResource(`/api/auctions/${item.id}/bids?limit=${pageSize}&offset=${offset}`, item.bid_count);
+
+  useEffect(() => {
+    if (history.status === 404) void refresh();
+  }, [history.status, refresh]);
 
   return (
     <section className="auction-view__section" aria-labelledby="bid-history">

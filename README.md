@@ -31,7 +31,7 @@ curl -fsS http://localhost:5173/api/health
 curl -fsS http://localhost:5173/api/ready
 ```
 
-Open http://localhost:5173. The frontend container runs `npm run dev`, and Vite forwards `/api` to Go. See the [authentication API](docs/api/authentication.md) for registration, login, and session testing. `GET /api/health` reports liveness with HTTP 200 and `{"status":"ok"}`. `GET /api/ready` checks PostgreSQL and returns HTTP 200 with `{"status":"ready"}` or HTTP 503 with `{"status":"not_ready"}`.
+Open http://localhost:5173. The frontend container runs `npm run dev`, and Vite forwards `/api` requests and WebSocket upgrades to Go. See the [authentication API](docs/api/authentication.md) for registration, login, and session testing. `GET /api/health` reports liveness with HTTP 200 and `{"status":"ok"}`. `GET /api/ready` checks PostgreSQL and returns HTTP 200 with `{"status":"ready"}` or HTTP 503 with `{"status":"not_ready"}`.
 
 Compose waits for PostgreSQL's health check before starting Go. The backend uses `PGHOST=db`, `PGPORT=5432`, and `PGSSLMODE=disable` on the local Compose network. Compose sets `PGDATABASE`, `PGUSER`, and `PGPASSWORD` from `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`. The backend verifies its own connection before serving HTTP and exits with a startup error if verification fails.
 
@@ -66,6 +66,8 @@ docker compose run --rm --build backend /usr/local/bin/auction-backend seed-cate
 The seed is safe to repeat and preserves category IDs. Register or log in as a seller, open **Account**, then select **My listings** to manage listings and photos. Storefront owners can update their public profile under **Storefront settings**. Use **My auctions** to configure, preview and publish English auctions. The public catalogue reads live data from PostgreSQL. An empty database shows no live auctions.
 
 Compose stores photos in the `listing_images` named volume at the path set by `LISTING_IMAGE_STORAGE_DIR`. See the [marketplace API](docs/api/marketplace.md) for listing permissions and photo storage. The [auctions API](docs/api/auctions.md) covers publication, cancellation, catalogue filters, image history and the temporary expiry behavior.
+
+The public auction-detail page subscribes to auction changes over WebSocket and reconciles through REST. Use the browser origin configured as `APP_BASE_URL` when opening the frontend. Without an override, the standard loopback Vite origins on port 5173 are accepted. [Real-time protocol, proxy setup and single-instance architecture](docs/api/realtime.md)
 
 ## Database migrations
 

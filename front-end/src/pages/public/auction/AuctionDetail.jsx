@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Clock, Sparkles } from "lucide-react";
 import "./AuctionDetail.css";
-import useAuctionLiveState from "../../../hooks/useAuctionLiveState";
+import useAuctionRealtime from "../../../hooks/useAuctionRealtime";
 import useAuctionCatalogue from "../../../hooks/useAuctionCatalogue";
 import { useCountdown } from "../../../hooks/useCountdown";
 import { formatCents } from "../../../utils/money";
@@ -19,13 +19,19 @@ const STATUS = {
   ended: "Ended",
 };
 
+const CONNECTION_STATUS = {
+  live: "Live updates",
+  reconnecting: "Reconnecting",
+  polling: "Updates via polling",
+};
+
 export default function AuctionDetail() {
   const { auctionId } = useParams();
   return <AuctionDetailPage key={auctionId} auctionId={auctionId} />;
 }
 
 function AuctionDetailPage({ auctionId }) {
-  const auction = useAuctionLiveState(auctionId);
+  const auction = useAuctionRealtime(auctionId);
   if (auction.status === 404) {
     return (
       <NotFound>
@@ -42,10 +48,11 @@ function AuctionDetailPage({ auctionId }) {
       </main>
     );
   }
-  return <AuctionView item={auction.data} receivedAt={auction.receivedAt} refresh={auction.refresh} refreshError={auction.error} />;
+  return <AuctionView item={auction.data} receivedAt={auction.receivedAt}
+    refresh={auction.refresh} refreshError={auction.error} connectionStatus={auction.connectionStatus} />;
 }
 
-function AuctionView({ item, receivedAt, refresh, refreshError }) {
+function AuctionView({ item, receivedAt, refresh, refreshError, connectionStatus }) {
   const { listing, result, storefront } = item;
   const [photo, setPhoto] = useState(0);
   const { expired, label } = useCountdown(item.ends_at, item.server_time, receivedAt, item.status === "active");
@@ -100,6 +107,10 @@ function AuctionView({ item, receivedAt, refresh, refreshError }) {
             <Link to={`/sellers/${storefront.id}`}>{storefront.name}</Link>
           </p>
 
+          {item.status === "active" && (
+            <p className="auction-view__connection" role="status">{CONNECTION_STATUS[connectionStatus]}</p>
+          )}
+
           <section className="bidbox" aria-label="Auction terms">
             <div className="bidbox__top">
               <div>
@@ -140,7 +151,7 @@ function AuctionView({ item, receivedAt, refresh, refreshError }) {
         </div>
       </div>
 
-      <BidHistory item={item} />
+      <BidHistory item={item} refresh={refresh} />
 
       {similar.length > 0 && (
         <section className="auction-view__section" aria-labelledby="related-title">
