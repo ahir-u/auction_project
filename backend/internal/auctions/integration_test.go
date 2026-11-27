@@ -18,6 +18,8 @@ import (
 	"github.com/ahir-u/auction_project/backend/internal/httpapi"
 	"github.com/ahir-u/auction_project/backend/internal/marketplace"
 	"github.com/ahir-u/auction_project/backend/internal/notifications"
+	"github.com/ahir-u/auction_project/backend/internal/orders"
+	"github.com/ahir-u/auction_project/backend/internal/payments"
 	"github.com/ahir-u/auction_project/backend/internal/storage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -33,6 +35,11 @@ type fixture struct {
 }
 
 func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	return newFixtureWithPayments(t, nil)
+}
+
+func newFixtureWithPayments(t *testing.T, provider payments.Provider) *fixture {
 	t.Helper()
 	if os.Getenv("AUCTIONS_TEST_POSTGRES") != "1" {
 		t.Skip("set AUCTIONS_TEST_POSTGRES=1 and PG* for a disposable PostgreSQL database")
@@ -89,6 +96,12 @@ func newFixture(t *testing.T) *fixture {
 	mux := http.NewServeMux()
 	sessions.RegisterRoutes(mux)
 	notifications.New(db).RegisterRoutes(mux, sessions)
+	var merchant string
+	if provider != nil {
+		merchant = provider.MerchantID()
+	}
+	orders.New(db, merchant).RegisterRoutes(mux, sessions)
+	payments.New(db, provider).RegisterRoutes(mux, sessions)
 	marketplace.New(db, f.files).RegisterRoutes(mux, sessions)
 	f.auctions = New(db, f.files, nil)
 	f.auctions.RegisterRoutes(mux, sessions)
