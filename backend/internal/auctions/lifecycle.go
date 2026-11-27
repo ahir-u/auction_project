@@ -8,6 +8,7 @@ import (
 	"github.com/ahir-u/auction_project/backend/internal/auth"
 	"github.com/ahir-u/auction_project/backend/internal/httpapi"
 	"github.com/ahir-u/auction_project/backend/internal/marketplace"
+	"github.com/ahir-u/auction_project/backend/internal/orders"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -128,6 +129,8 @@ func (p publication) publish(ctx context.Context, tx pgx.Tx, actor, id int64, li
 		return staleDraftRevision
 	case auction.Format != "english":
 		return unsupportedFormat
+	case auction.StartingPrice > orders.PaymentLimitCents || auction.MinimumIncrement > orders.PaymentLimitCents-auction.StartingPrice:
+		return httpapi.Invalid("The starting price plus one minimum increment must fit within the USD 10,000 auction limit.")
 	case listing.SaleState != "available":
 		return listingUnavailable
 	}

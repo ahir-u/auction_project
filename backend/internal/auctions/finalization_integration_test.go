@@ -27,20 +27,23 @@ func assertFinalResult(t *testing.T, f *fixture, auction sellerAuction, outcome,
 	var gotOutcome, gotState, status string
 	var bid, amount *int64
 	var resolved, closed, updated time.Time
-	var eventCount int
+	var eventCount, orderCount int
 	var validTime bool
 	err := f.db.QueryRow(t.Context(), `
 		SELECT r.outcome, l.sale_state, a.status, r.winning_bid_id, r.final_price_cents, r.resolved_at, a.closed_at, a.updated_at,
 			(SELECT count(*) FROM auction_events WHERE auction_id = a.id AND event_type = 'auction_finalized'
-				AND actor_user_id IS NULL AND created_at = r.resolved_at), r.resolved_at >= a.ends_at
+				AND actor_user_id IS NULL AND created_at = r.resolved_at), r.resolved_at >= a.ends_at,
+			(SELECT count(*) FROM orders o WHERE o.auction_id = a.id AND o.status = 'awaiting_payment'
+				AND o.amount_cents = r.final_price_cents AND o.created_at = r.resolved_at
+				AND o.storefront_id = l.storefront_id AND o.buyer_id = (SELECT bidder_id FROM bids WHERE id = r.winning_bid_id))
 		FROM auctions a JOIN auction_results r ON r.auction_id = a.id JOIN listings l ON l.id = a.listing_id
 		WHERE a.id = $1`, auction.ID).
-		Scan(&gotOutcome, &gotState, &status, &bid, &amount, &resolved, &closed, &updated, &eventCount, &validTime)
+		Scan(&gotOutcome, &gotState, &status, &bid, &amount, &resolved, &closed, &updated, &eventCount, &validTime, &orderCount)
 	if err != nil || gotOutcome != outcome || gotState != saleState || status != "ended" ||
 		!equalOptionalInt(bid, winningBid) || !equalOptionalInt(amount, price) || !resolved.Equal(closed) ||
-		!resolved.Equal(updated) || eventCount != 1 || !validTime {
-		t.Fatalf("final auction outcome=%q listing=%q lifecycle=%q bid=%v price=%v timestamps=%v/%v/%v events=%d validTime=%t: %v",
-			gotOutcome, gotState, status, bid, amount, resolved, closed, updated, eventCount, validTime, err)
+		!resolved.Equal(updated) || eventCount != 1 || !validTime || (orderCount == 1) != (winningBid != nil) {
+		t.Fatalf("final auction outcome=%q listing=%q lifecycle=%q bid=%v price=%v timestamps=%v/%v/%v events=%d validTime=%t orders=%d: %v",
+			gotOutcome, gotState, status, bid, amount, resolved, closed, updated, eventCount, validTime, orderCount, err)
 	}
 }
 

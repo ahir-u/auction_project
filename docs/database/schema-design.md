@@ -1,6 +1,6 @@
 # Auction Platform — Database Design and Invariants
 
-**Version:** v0.6, email verification tokens
+**Version:** v0.7, orders and sandbox payment attempts
 **Baseline:** Team-approved v0.4, 2026-11-23, preserved by migration 000001 and the v0.4 decision log.
 **Scope:** PostgreSQL schema for the Fall English-auction MVP, with documented extension points for Dutch, sealed first-price and Vickrey auctions.
 
@@ -20,11 +20,11 @@
 | Deadline | Hard deadline; bids are not accepted at or after `ends_at` |
 | Outcome | `winner_selected` or `unsold`, stored separately from `ended` lifecycle status |
 | Cancellation | Seller may cancel before the first accepted bid, never afterward |
-| Payments | Winner selection does not imply payment; orders/payments later |
+| Payments | The winning result creates an awaiting-payment order. A verified Sandbox capture completes the purchase. |
 
 ## 2. Scope and entities
 
-The executable schema contains 15 tables. The first 13 form the v0.4 baseline.
+The executable schema contains 17 tables. The first 13 form the v0.4 baseline.
 
 1. `users` — shared credentials, identity, account type, verification and suspension.
 2. `buyer_profiles` — buyer-specific public nickname.
@@ -38,11 +38,14 @@ The executable schema contains 15 tables. The first 13 form the v0.4 baseline.
 10. `bids` — accepted bid ledger with retry-idempotency keys.
 11. `auction_results` — exactly one result per finalized auction, once inserted.
 12. `auction_events` — append-only lifecycle audit trail.
-13. `notifications` — persistent private inbox for auction events and read state.
+13. `notifications` — persistent private inbox for auction and payment events and read state.
 14. `sessions` — expiring server-side authentication sessions, added in v0.5.
 15. `email_verification_tokens` — one outstanding verification token per user, added in v0.6.
 
-**Not implemented here:** order/checkout/payment flows, shipping, refunds, reserve prices, employee-grant configuration, proxy bids, bidding deposits, real-time infrastructure, format-specific Dutch/sealed rules, and media storage infrastructure. The `format` column recognizes the intended four mechanisms but the initial Go API must **reject every format other than `english`** until its rules are implemented and tested.
+16. `orders` — immutable winning-auction purchase terms and paid state, added in v0.7.
+17. `payments` — durable PayPal Sandbox attempts, provider references and reconciliation state, added in v0.7.
+
+The scope excludes shipping, seller payouts, refunds, reserve prices, employee-grant configuration, proxy bids, bidding deposits, and format-specific Dutch/sealed rules. The `format` column recognizes the intended four mechanisms but the initial Go API must **reject every format other than `english`** until its rules are implemented and tested.
 
 The Go backend emits public auction invalidations after successful commits. PostgreSQL remains authoritative for bids and results, and the WebSocket transport uses no additional tables. [Real-time auction architecture](../api/realtime.md)
 
@@ -65,8 +68,9 @@ Permissions checked by Go:
 | Edit another member's listing, when eligible | Yes | No |
 | Cancel eligible auction | Yes | Own listing only |
 | Edit storefront or memberships | Yes | No |
+| Read historical orders | Storefront orders | Listings authored by the employee |
 
-The database's composite foreign key `(listings.created_by_seller_id, listings.storefront_id)` ensures that a listing creator is a member of its owning storefront. Application authorization also checks the seller membership and user/storefront statuses are active. A seller account cannot place bids because `bids.bidder_id` references `buyer_profiles`.
+The database's composite foreign key `(listings.created_by_seller_id, listings.storefront_id)` ensures that a listing creator is a member of its owning storefront. Application authorization also checks the seller membership and user/storefront statuses are active. Historical order reads require an active account and active membership and remain available while the storefront is suspended. A seller account cannot place bids because `bids.bidder_id` references `buyer_profiles`.
 
 ### Authentication sessions (v0.5)
 
@@ -89,8 +93,8 @@ A listing is a *lot*, not inventory. `is_bundle` indicates whether that lot cons
 `listings.sale_state` is:
 
 - `available` — no unresolved winning sale; may have one currently active auction.
-- `reserved` — a winner has been selected; relisting blocked until a future explicit resolution workflow releases it.
-- `sold` — eventual post-order final state; relisting blocked.
+- `reserved` — a winning order awaits payment and keeps the listing unavailable for publication.
+- `sold` — a verified capture has paid the order. The listing stays unavailable for publication.
 
 The partial unique index `auctions_one_active_per_listing_uq` enforces **at most one `active` auction per listing**, even under competing publication requests. It does **not** by itself enforce the `reserved`/`sold` restriction: publishing must lock and inspect the listing row within a transaction. A draft can coexist with an active or reserved listing, but cannot be published until the listing is eligible.
 
@@ -141,7 +145,7 @@ stateDiagram-v2
 - An `ended` English auction cannot have `closed_at < ends_at`; finalization writes its `auction_results` row in the **same transaction**. Future Dutch auctions may close early under their own mechanism.
 - A `cancelled` auction has no ordinary result row.
 - A no-bid expired auction becomes `ended` + `unsold`; the listing remains available.
-- A valid winning auction becomes `ended` + `winner_selected`, and the listing becomes reserved.
+- A valid winning auction becomes `ended` + `winner_selected`. The finalizer reserves the listing and creates an order.
 
 The database also rejects deletion of **any non-draft auction**, even one without bids or audit rows. Deleting an unused draft remains permissible if no referencing rows block it. The SQL guards status shape and transition direction, but **cross-table requirements** (e.g., `ended` must have one result, `cancelled` must have none, `reserved` requires a winning outcome) must be guaranteed by the domain service's transaction and integration tests. The result table's primary key prevents two result rows for the same auction.
 
@@ -182,13 +186,14 @@ INSERT outbid notification for the displaced bidder when applicable
 COMMIT
 ```
 
-Read the database wall clock after the locks. `now()` reports transaction start time and could allow a bid that waited until the deadline. Keep `accepted_at` identical to the tested instant. Reconcile a retry before checking the current auction state so an eligible buyer can recover an accepted bid's identity after expiry or a higher bid. New bids range from 1 to 9,007,199,254,740,991 USD cents. Check the increment against the remaining representable amount before adding.
+Read the database wall clock after the locks. `now()` reports transaction start time and could allow a bid that waited until the deadline. Keep `accepted_at` identical to the tested instant. Reconcile a retry before checking the current auction state so an eligible buyer can recover an accepted bid's identity after expiry or a higher bid. New bids range from 1 to 1,000,000 USD cents. This USD 10,000 product limit keeps new auctions payable. Check increments against the available headroom before adding. Same-key replays and finalization preserve historical bid amounts.
 
 ### Expiry and finalization
 
 ```text
 identify the listing ID without locking the auction
 BEGIN READ COMMITTED
+lock the storefront key FOR KEY SHARE
 lock the listing FOR UPDATE, then the auction FOR UPDATE
 recheck that the auction is active and English
 capture clock_timestamp() once and require captured_time >= ends_at
@@ -196,14 +201,15 @@ verify current_highest_bid_id against the ordered accepted ledger
 INSERT one result with resolved_at
 UPDATE auction status to ended, closed_at and updated_at
 UPDATE listing to reserved for a winner, otherwise leave it available
+INSERT awaiting_payment order for the winning result
 INSERT auction_finalized audit event with a NULL actor
 INSERT buyer result and eligible seller notifications
 COMMIT
 ```
 
-Both transactions use fresh statements under their locks. Seller operations acquire authorization locks, then listing, then auction. Bidding takes buyer eligibility and storefront locks before the auction, and reads listing state without acquiring a listing lock. Finalization takes listing then auction, the same order used by publication and cancellation. These orders allow cancellation, first bid and finalization to serialize without a listing-to-auction lock cycle.
+Both transactions use fresh statements under their locks. Seller operations acquire authorization locks, then listing, then auction. Bidding takes buyer eligibility and storefront locks before the auction, and reads listing state without acquiring a listing lock. Finalization protects the storefront foreign key before locking listing then auction, the same row order used by publication and cancellation. These orders allow cancellation, first bid and finalization to serialize without a listing-to-auction lock cycle.
 
-The in-process worker uses the active deadline index to discover overdue English auctions even after downtime. It processes each candidate in a bounded transaction, revisits failures on later passes, and stops before the pool closes. An ended record is a no-op for competing workers. The winner reserves the listing pending a future sale workflow. Storefront suspension or later buyer ineligibility leaves already accepted bids intact.
+The in-process worker uses the active deadline index to discover overdue English auctions even after downtime. It processes each candidate in a bounded transaction, revisits failures on later passes, and stops before the pool closes. An ended record is a no-op for competing workers. The winner’s order keeps the listing reserved until payment completion. Storefront suspension or later buyer ineligibility leaves already accepted bids intact.
 
 The ledger, pointer, audit event and notifications commit together with any result and listing changes. Persistent notification inserts take user key-share locks compatible with the shared user locks in bidding and seller authorization. Seller recipient selection reads the authorization records without taking additional row locks. Public auction invalidations run after commit. See the [auctions API](../api/auctions.md) and [private notification API](../api/notifications.md).
 
@@ -213,7 +219,15 @@ Lock the listing (if touching its metadata) and auction in the documented order.
 
 ### Publication
 
-Lock the listing, then the draft auction. Verify the seller role, match the caller’s expected `updated_at` revision under lock, and require an available listing with no active sale attempt. Read the listing and image rows, construct the snapshot, write `starts_at`, `ends_at`, `listing_snapshot`, and `status = active` atomically. The partial unique index is a second line of defense against competing active publications. Do not send the public event until commit.
+Lock the listing, then the draft auction. Verify the seller role, match the caller’s expected `updated_at` revision under lock, and require an available listing with no active sale attempt. Validate that starting price plus one increment fits within the product cap. Read the listing and image rows, construct the snapshot, write `starts_at`, `ends_at`, `listing_snapshot`, and `status = active` atomically. The partial unique index is a second line of defense against competing active publications. Do not send the public event until commit.
+
+### Orders and payment attempts (v0.7)
+
+An order references one immutable winning result. Its identity, buyer, storefront, price, currency, and creation time are immutable. The insert guard validates the winning bid against the accepted ledger and the reserved listing. Payment attempts reference the order's immutable amount and currency through a composite foreign key. Provider order and capture IDs and request UUIDs are unique. Partial unique indexes cap unresolved attempts and completed attempts at one each per order. Terminal attempts and historical orders cannot be deleted through ordinary SQL.
+
+Payment processing uses a per-order session advisory lock across provider interactions. When a transaction needs several domain records, it acquires buyer authorization locks first when applicable, then listing, order, and attempt. Provider requests occur after local intent commits and before the short local confirmation transaction. A verified completion commits the capture, order, listing, audit event, and notifications together. The service can reconcile completion by provider order ID after an uncertain database or network outcome. [Orders API](../api/orders.md) · [Payment state machine and recovery](../api/payments.md)
+
+Migration 000004 backfills consistent historical winners without creating payment history. Orders above the product cap preserve their historical price with checkout disabled. The down migration refuses to drop any payment history, including unresolved attempts. The migration can be reversed before payment activity while leaving reservations and auction results intact.
 
 ## 6. What PostgreSQL enforces directly
 
@@ -274,7 +288,7 @@ The initial catalogue can query relational data; dedicated full-text search inde
 5. **Public API BIGINT IDs:** recommend decimal strings in JSON to avoid JavaScript's 2^53-1 integer limit, but align with frontend lead before committing to a DTO contract.
 6. **Media:** object storage provider, retention policy and signed upload flow are pending.
 7. **Sealed/Vickrey:** privacy rules, one-or-many submissions, tie breaking, pricing with one bidder, and bid storage/encryption must be specified before implementation.
-8. **Orders and payment:** no buyer payment/fulfillment policy has been approved. A selected winner keeps the lot reserved until that workflow exists.
+8. **Fulfillment and unpaid reservations:** Sandbox purchase completion is implemented. Shipping, payment deadlines, and automatic release of unpaid reservations are outside this workflow.
 9. **Auction results and price snapshots:** values are immutable once written; exceptional admin corrections would need an auditable, explicitly designed process rather than arbitrary UPDATEs.
 
 ## 10. Suggested implementation order and validation

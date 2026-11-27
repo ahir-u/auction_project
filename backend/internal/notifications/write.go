@@ -62,3 +62,25 @@ func publishedAuctionPayload(ctx context.Context, tx pgx.Tx, id int64) (auctionP
 		Scan(&payload.ListingTitle, &payload.Currency)
 	return payload, err
 }
+
+func RecordPaymentCompleted(ctx context.Context, tx pgx.Tx, orderID, auctionID, listingID, buyerID, amount int64, at time.Time) error {
+	payload, err := publishedAuctionPayload(ctx, tx, auctionID)
+	if err != nil {
+		return err
+	}
+	payload.Amount = &amount
+	payload.OrderID = &orderID
+	_, err = tx.Exec(ctx, `
+		INSERT INTO notifications (user_id, event_type, payload, created_at)
+		SELECT $1::bigint, 'payment_completed', $3::jsonb, $4::timestamptz
+		UNION ALL
+		SELECT sp.user_id, 'seller_payment_received', $3::jsonb, $4::timestamptz
+		FROM listings l
+		JOIN seller_profiles sp ON sp.storefront_id = l.storefront_id
+		JOIN users u ON u.id = sp.user_id
+		WHERE l.id = $2 AND sp.membership_status = 'active'
+			AND u.status = 'active' AND u.account_type = 'seller'
+			AND (sp.role = 'owner' OR sp.user_id = l.created_by_seller_id)`,
+		buyerID, listingID, payload, at)
+	return err
+}

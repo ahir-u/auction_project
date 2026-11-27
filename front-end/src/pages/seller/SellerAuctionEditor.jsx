@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMarketplace, useMarketplaceResource } from "../../hooks/useMarketplace";
-import { centsInput, formatCents, parseTermCents } from "../../utils/money";
+import { centsInput, formatCents, parseTermCents, paymentLimitCents } from "../../utils/money";
 import { SellerError } from "./SellerMarketplace";
 import { auctionStatus } from "./auctionStatus";
 import StartAuction from "./startAuction/StartAuction";
@@ -128,6 +128,10 @@ function AuctionEditor({ original, listings }) {
   }
 
   function action(name, confirmation, message) {
+    if (name === "publish" && auction.starting_price_cents + auction.minimum_increment_cents > paymentLimitCents) {
+      setFeedback({ error: "The starting price plus one minimum increment must fit within the USD 10,000 auction limit." });
+      return;
+    }
     if (!window.confirm(confirmation)) return;
     const data = name === "publish" ? { expected_revision: auction.updated_at } : undefined;
     void run(`/api/auctions/${auction.id}/${name}`, { method: "POST", data }, message);

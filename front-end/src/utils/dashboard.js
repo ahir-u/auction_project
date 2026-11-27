@@ -1,7 +1,10 @@
-export function hasSellerWorkspace(user) {
-  return user?.account_type === "seller" &&
-    user.seller?.membership_active && user.seller.storefront_active &&
+export function hasSellerOrderAccess(user) {
+  return user?.account_type === "seller" && user.seller?.membership_active &&
     (user.seller.role === "owner" || user.seller.role === "employee");
+}
+
+export function hasSellerWorkspace(user) {
+  return hasSellerOrderAccess(user) && user.seller.storefront_active;
 }
 
 export function dashboardPath(user) {

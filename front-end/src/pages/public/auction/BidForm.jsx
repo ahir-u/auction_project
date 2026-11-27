@@ -101,7 +101,7 @@ function BuyerBidForm({ userId, verified, auctionId, currency, minimumBid, refre
     if (minimumBid === null || submitting.current) return;
     const cents = parseBidCents(amount);
     if (cents === null) {
-      setFeedback({ error: "Enter a valid USD amount with up to two decimal places." });
+      setFeedback({ error: "Enter a USD bid up to $10,000 with up to two decimal places." });
       return;
     }
     void sendBid({ key: crypto.randomUUID(), amount: cents });

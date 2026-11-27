@@ -17,6 +17,8 @@ import SellerListingEditor from "./pages/seller/SellerListingEditor";
 import MyAuctions from "./pages/seller/myAuctions/MyAuctions";
 import SellerAuctionEditor from "./pages/seller/SellerAuctionEditor";
 import NotificationInbox from "./pages/notifications/NotificationInbox";
+import OrderHistory from "./pages/orders/OrderHistory";
+import BuyerOrder from "./pages/orders/BuyerOrder";
 import SellerStorefront from "./pages/seller/SellerStorefront";
 
 export default function App() {
@@ -40,6 +42,10 @@ export default function App() {
             <Route path="/buyer" element={<BuyerLayout />}>
               <Route index element={<BuyerDashboard />} />
               <Route path="notifications" element={<NotificationInbox />} />
+              <Route path="orders" element={<OrderHistory key="buyer-orders" />} />
+              <Route path="orders/:id" element={<BuyerOrder />} />
+              <Route path="orders/:id/checkout" element={<BuyerOrder returned />} />
+              <Route path="payments" element={<OrderHistory key="buyer-payments" payments />} />
               <Route path=":section" element={<BuyerActivity />} />
               <Route path="*" element={<NotFound embedded />} />
             </Route>
@@ -55,6 +61,7 @@ export default function App() {
               <Route path="auctions/:id" element={<SellerAuctionEditor />} />
               <Route path="notifications" element={<NotificationInbox />} />
               <Route path="storefront" element={<SellerStorefront />} />
+              <Route path="orders" element={<OrderHistory seller />} />
             </Route>
           </Route>
           <Route path="*" element={<NotFound />} />

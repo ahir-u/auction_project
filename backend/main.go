@@ -19,6 +19,9 @@ import (
 	"github.com/ahir-u/auction_project/backend/internal/mailer"
 	"github.com/ahir-u/auction_project/backend/internal/marketplace"
 	"github.com/ahir-u/auction_project/backend/internal/notifications"
+	"github.com/ahir-u/auction_project/backend/internal/orders"
+	"github.com/ahir-u/auction_project/backend/internal/payments"
+	"github.com/ahir-u/auction_project/backend/internal/payments/paypal"
 	"github.com/ahir-u/auction_project/backend/internal/realtime"
 	"github.com/ahir-u/auction_project/backend/internal/storage"
 )
@@ -91,7 +94,18 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	provider, err := paypal.FromEnvironment(insecureCookies == "1")
+	if err != nil {
+		return err
+	}
+	var merchantID string
+	if provider != nil {
+		merchantID = provider.MerchantID()
+	}
+	paymentService := payments.New(pool, provider)
 	mux := newHandler(pool.Ping)
+	orders.New(pool, merchantID).RegisterRoutes(mux, authService)
+	paymentService.RegisterRoutes(mux, authService)
 	authService.RegisterRoutes(mux)
 	notifications.New(pool).RegisterRoutes(mux, authService)
 	storageDirectory := os.Getenv("LISTING_IMAGE_STORAGE_DIR")
@@ -133,6 +147,7 @@ func serve(ctx context.Context) error {
 	var workers sync.WaitGroup
 	workers.Go(func() { authService.RunAuthCleanup(workerCtx) })
 	workers.Go(func() { auctionService.RunFinalizer(workerCtx) })
+	workers.Go(func() { paymentService.RunReconciliation(workerCtx) })
 
 	serveError := make(chan error, 1)
 	go func() {
