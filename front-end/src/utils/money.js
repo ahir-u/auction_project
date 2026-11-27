@@ -1,3 +1,5 @@
+export const paymentLimitCents = 1_000_000;
+
 export function formatCents(cents, currency = "USD") {
   const value = BigInt(cents);
   const fraction = String(value % 100n).padStart(2, "0");
@@ -20,8 +22,8 @@ export function parseTermCents(input) {
 }
 
 export function parseBidCents(input) {
-  const match = /^(\d{1,14})(?:\.(\d{1,2}))?$/.exec(input.trim());
+  const match = /^(\d{1,5})(?:\.(\d{1,2}))?$/.exec(input.trim());
   if (!match) return null;
   const cents = BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
-  return cents >= 1n && cents <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(cents) : null;
+  return cents >= 1n && cents <= BigInt(paymentLimitCents) ? Number(cents) : null;
 }

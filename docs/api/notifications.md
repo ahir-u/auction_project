@@ -1,6 +1,6 @@
 # Notifications API
 
-Notifications are persistent, private inbox entries for English auctions. The backend creates them from accepted bids and finalized results. Use relative same-origin URLs with the existing [session cookie](authentication.md). Private responses carry `Cache-Control: no-store`. IDs in JSON are positive decimal strings. Timestamps use RFC 3339.
+Notifications are persistent, private inbox entries for English auctions and Sandbox payments. The backend creates them from accepted bids, finalized results, and confirmed payments. Use relative same-origin URLs with the existing [session cookie](authentication.md). Private responses carry `Cache-Control: no-store`. IDs in JSON are positive decimal strings. Timestamps use RFC 3339.
 
 ## Events and payloads
 
@@ -11,11 +11,13 @@ All payloads include `auction_id`, `listing_title`, and `currency`. The title co
 | `outbid` | The previous highest bidder when another buyer commits a higher bid. | `amount_cents` is the newly accepted higher bid. |
 | `auction_won` | The buyer whose accepted bid won. | `amount_cents` is the final winning price. |
 | `auction_lost` | Each distinct participating buyer other than the winner. | No additional fields. |
+| `payment_completed` | The winning buyer after local capture confirmation. | `order_id` and `amount_cents`. |
+| `seller_payment_received` | The active storefront owner and active listing author. | `order_id` and `amount_cents`. Confirms a payment through the simulated platform merchant account. |
 | `seller_auction_ended` | The listing author and current storefront owner who have active seller accounts and memberships in the active storefront. | `outcome` is `winner_selected` or `unsold`. `amount_cents` is present only for `winner_selected`. |
 
 The author and owner receive one entry when they are the same person. Employees receive seller notifications only for listings they authored. Seller eligibility is evaluated from database records in the finalization statement. A storefront suspension or membership change can exclude seller recipients while the result and eligible buyer notifications still commit. Accepted bids remain eligible for finalization following an account status change.
 
-An auction win records the auction outcome. Payment and fulfillment are separate workflows. A buyer can be outbid more than once over the life of one auction.
+An auction win records the auction outcome and opens an awaiting-payment order. Payment completion notifications commit with the paid order and sold listing. See the [payment workflow](payments.md). A buyer can be outbid more than once over the life of one auction.
 
 Example inbox page
 

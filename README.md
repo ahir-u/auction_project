@@ -1,4 +1,4 @@
-# Auction Project
+# Midas Touch
 
 ## Local development
 
@@ -71,9 +71,17 @@ The public auction-detail page subscribes to auction changes over WebSocket and 
 
 Buyer and seller dashboards include a private notifications inbox for outbids and auction results. The inbox persists in PostgreSQL and the authenticated navigation refreshes the unread count through REST. [Notifications API and delivery guarantees](docs/api/notifications.md)
 
+### Orders and Sandbox checkout
+
+Auction winners can open **Buyer → Orders** to pay through PayPal Sandbox and **Payments** to review past attempts. **Seller → Orders** shows awaiting-payment and paid purchases within the existing owner and employee scope. Configure sandbox credentials in the ignored local `.env` to enable checkout. The platform merchant receives simulated funds. [Orders API](docs/api/orders.md) · [PayPal Sandbox setup and verification](docs/api/payments.md)
+
 ## Database migrations
 
-From the repository root, set up the local `.env` as described above and run the migration CLI through Docker Compose.
+From the repository root, set up the local `.env` as described above and run the migration CLI through Docker Compose. Stop any running backend before moving from migration 3 to 4. Restart it with the updated code after migration so new auction winners receive orders.
+
+```sh
+docker compose stop backend
+```
 
 ```sh
 docker compose up -d --wait db
@@ -81,9 +89,9 @@ docker compose run --rm migrate up
 docker compose run --rm migrate version
 ```
 
-The current applied version is `3`. Before the first migration, `version` reports `no migration`. The one-off `migrate` service uses `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` from the local environment or `.env`. It connects on the Compose network and tracks the version and dirty flag in `public.schema_migrations`. Migration execution is explicit and independent of backend startup.
+The current migration version is `4`. Before the first migration, `version` reports `no migration`. The one-off `migrate` service uses `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` from the local environment or `.env`. It connects on the Compose network and tracks the version and dirty flag in `public.schema_migrations`. Migration execution is explicit and independent of backend startup.
 
-The [v0.6 schema reference](docs/database/README.md) builds on the approved v0.4 design and v0.5 authentication sessions. The versioned SQL lives in [backend/migrations](backend/migrations). The initial `up` file copies the approved SQL verbatim, including its transaction. Add a new version for future schema changes. If `version` reports a dirty state after an interrupted or failed migration, inspect the actual schema before retrying or changing migration metadata.
+The [v0.7 schema reference](docs/database/README.md) covers immutable winning orders and Sandbox payment attempts. The versioned SQL lives in [backend/migrations](backend/migrations). The initial `up` file copies the approved SQL verbatim, including its transaction. Add a new version for future schema changes. If `version` reports a dirty state after an interrupted or failed migration, inspect the actual schema before retrying or changing migration metadata.
 
 ### Disposable migration test
 
@@ -91,4 +99,4 @@ The [v0.6 schema reference](docs/database/README.md) builds on the approved v0.4
 sh backend/migration-tests/smoke-test.sh
 ```
 
-The test uses the Compose PostgreSQL image, generates its own local credentials and starts a uniquely named Compose project with a fresh volume. It compares all three migrated schemas to the SQL reference and exercises constraints and triggers with synthetic data. It checks that reversing migration 3 keeps existing accounts, sessions, listings, auctions, and bids. It also reverses migrations 2 and 1 and reapplies all three. The script removes its temporary containers and volume on exit. Run rollback through this test on disposable data, since reversing the initial migration drops the auction tables and their contents.
+The test uses the Compose PostgreSQL image, generates its own local credentials and starts a uniquely named Compose project with a fresh volume. It compares all four migrated schemas to the SQL reference and exercises constraints and triggers with synthetic data. It checks that reversing migration 3 keeps existing accounts, sessions, listings, auctions, and bids. It tests order backfill, rejects inconsistent legacy data, and confirms that migration 4 refuses rollback with payment history. It also reverses migrations 2 and 1 and reapplies all four. The script removes its temporary containers and volume on exit. Run rollback through this test on disposable data, since reversing the initial migration drops the auction tables and their contents.

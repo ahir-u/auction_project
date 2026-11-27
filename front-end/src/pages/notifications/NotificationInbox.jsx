@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Bell, CircleMinus, Flag, Gavel, Trophy } from "lucide-react";
+import { Bell, CircleCheck, CircleMinus, Flag, Gavel, Trophy } from "lucide-react";
 import { useNotifications } from "../../context/NotificationsContext";
 import { useMarketplace } from "../../hooks/useMarketplace";
 import { useNotificationResource } from "../../hooks/useNotificationResource";
@@ -13,6 +13,8 @@ const icons = {
   auction_won: Trophy,
   auction_lost: CircleMinus,
   seller_auction_ended: Flag,
+  payment_completed: CircleCheck,
+  seller_payment_received: CircleCheck,
 };
 
 function description(kind, payload) {
@@ -31,8 +33,12 @@ function description(kind, payload) {
         return amount ? `Your auction ended with a winning bid of ${amount}.` : "Your auction ended with a winner.";
       }
       return "Your auction ended.";
+    case "payment_completed":
+      return amount ? `Your ${amount} PayPal Sandbox payment was confirmed.` : "Your PayPal Sandbox payment was confirmed.";
+    case "seller_payment_received":
+      return "This order was paid through the platform’s simulated PayPal merchant account.";
     default:
-      return "You have an auction update.";
+      return "You have an update.";
   }
 }
 
@@ -41,6 +47,13 @@ function NotificationRow({ item, busy, markRead }) {
   const title = typeof payload.listing_title === "string" ? payload.listing_title : "Auction update";
   const auctionPath = typeof payload.auction_id === "string" && /^[1-9]\d*$/.test(payload.auction_id)
     ? `/auction/${payload.auction_id}` : null;
+  const orderID = typeof payload.order_id === "string" && /^[1-9]\d*$/.test(payload.order_id) ? payload.order_id : null;
+  const orderPaths = {
+    auction_won: "/buyer/orders",
+    payment_completed: orderID ? `/buyer/orders/${orderID}` : "/buyer/orders",
+    seller_payment_received: "/seller/orders",
+  };
+  const orderPath = Object.hasOwn(orderPaths, item.event_type) ? orderPaths[item.event_type] : null;
   const Icon = Object.hasOwn(icons, item.event_type) ? icons[item.event_type] : Bell;
 
   return (
@@ -49,6 +62,7 @@ function NotificationRow({ item, busy, markRead }) {
       <div>
         <h2>{auctionPath ? <Link to={auctionPath}>{title}</Link> : title}</h2>
         <p>{description(item.event_type, payload)}</p>
+        {orderPath && <p><Link to={orderPath}>View order{item.event_type === "payment_completed" ? "" : "s"}</Link></p>}
         <time dateTime={item.created_at}>{formatEndDate(item.created_at)}</time>
         {!item.read_at && <span className="notification-inbox__unread">Unread</span>}
       </div>
