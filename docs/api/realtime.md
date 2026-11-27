@@ -31,7 +31,9 @@ The auction service calls the hub after PostgreSQL confirms a newly accepted bid
 
 The hub permits 500 subscriptions per process and 100 per auction, including pending handshakes. Empty rooms are removed. The server runs a 25-second ping interval with a five-second pong timeout. Client applications have no payload to send. The reader has a 1 KiB message limit and rejects application messages. The periodic 25-second visibility sweep disconnects rooms that become hidden even when they receive no changes. A visibility lookup failure suppresses that dispatch. With a confirmed terminal update, existing clients receive an invalidation and the server closes their sockets. If the dispatcher discovers a terminal auction on a sweep without a pending change, it closes the sockets so clients reconcile through REST.
 
-During process shutdown, the hub refuses new subscriptions, cancels its visibility worker and connections, and waits for connection handlers and readers to exit. The HTTP server drains ordinary requests, and the auth cleanup and finalizer workers are cancelled and joined. The PostgreSQL pool closes after those operations finish.
+During process shutdown, the server stops admitting requests and subscriptions. The hub cancels and joins its visibility worker, socket handlers and readers. The auth cleanup and finalizer workers are also cancelled and joined.
+
+Ordinary HTTP requests have five seconds to finish gracefully. If graceful shutdown fails, the server force-closes the remaining HTTP connections and cancels their request contexts. After joining the hub and workers, it allows any remaining HTTP handlers up to five seconds to exit. The PostgreSQL pool and local image storage close after their callers have stopped. If a handler stays blocked past the cleanup deadline, the process exits with an error and lets the operating system reclaim those resources.
 
 ## Origin and proxy
 

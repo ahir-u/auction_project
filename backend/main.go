@@ -54,7 +54,12 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
+	canCloseResources := true
+	defer func() {
+		if canCloseResources {
+			pool.Close()
+		}
+	}()
 
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
@@ -95,7 +100,11 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("open listing image storage: %w", err)
 	}
-	defer imageFiles.Close()
+	defer func() {
+		if canCloseResources {
+			imageFiles.Close()
+		}
+	}()
 	marketplace.New(pool, imageFiles).RegisterRoutes(mux, authService)
 	hub := realtime.New(func(ctx context.Context, ids []int64) (map[int64]string, error) {
 		return auctions.PublicAuctionStatuses(ctx, pool, ids)
@@ -109,13 +118,8 @@ func serve(ctx context.Context) error {
 	}
 	mux.Handle("GET /api/auctions/{id}/ws", subscriptions)
 
-	server := &http.Server{
-		Handler:           auth.ProtectCrossOrigin(mux),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
+	server := newHTTPServer(auth.ProtectCrossOrigin(mux))
+	defer server.cancelRequests()
 
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -127,10 +131,6 @@ func serve(ctx context.Context) error {
 	var workers sync.WaitGroup
 	workers.Go(func() { authService.RunAuthCleanup(workerCtx) })
 	workers.Go(func() { auctionService.RunFinalizer(workerCtx) })
-	defer func() {
-		stopWorkers()
-		workers.Wait()
-	}()
 
 	serveError := make(chan error, 1)
 	go func() {
@@ -144,10 +144,7 @@ func serve(ctx context.Context) error {
 	case <-ctx.Done():
 	}
 	stopWorkers()
-	var connections sync.WaitGroup
-	connections.Go(hub.Shutdown)
-	shutdownErr := server.Shutdown(context.Background())
-	connections.Wait()
+	canCloseResources, shutdownErr := server.shutdown(hub, &workers, httpShutdownTimeout)
 	log.Print("HTTP server stopped")
 	return errors.Join(runErr, shutdownErr)
 }
