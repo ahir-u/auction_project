@@ -18,6 +18,7 @@ import (
 	"github.com/ahir-u/auction_project/backend/internal/auth"
 	"github.com/ahir-u/auction_project/backend/internal/mailer"
 	"github.com/ahir-u/auction_project/backend/internal/marketplace"
+	"github.com/ahir-u/auction_project/backend/internal/realtime"
 	"github.com/ahir-u/auction_project/backend/internal/storage"
 )
 
@@ -98,6 +99,13 @@ func serve(ctx context.Context) error {
 	marketplace.New(pool, imageFiles).RegisterRoutes(mux, authService)
 	auctionService := auctions.New(pool, imageFiles)
 	auctionService.RegisterRoutes(mux, authService)
+	hub := realtime.New(auctionService.PublicAuctionStatuses)
+	defer hub.Shutdown()
+	subscriptions, err := hub.Handler(os.Getenv("APP_BASE_URL"))
+	if err != nil {
+		return err
+	}
+	mux.Handle("GET /api/auctions/{id}/ws", subscriptions)
 
 	server := &http.Server{
 		Handler:           auth.ProtectCrossOrigin(mux),
@@ -127,19 +135,19 @@ func serve(ctx context.Context) error {
 		serveError <- server.Serve(listener)
 	}()
 
+	var runErr error
 	select {
 	case err := <-serveError:
-		return fmt.Errorf("serve HTTP: %w", err)
+		runErr = fmt.Errorf("serve HTTP: %w", err)
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			return errors.Join(fmt.Errorf("shut down HTTP server: %w", err), server.Close())
-		}
-		log.Print("HTTP server stopped")
-		return nil
 	}
+	stopWorkers()
+	var connections sync.WaitGroup
+	connections.Go(hub.Shutdown)
+	shutdownErr := server.Shutdown(context.Background())
+	connections.Wait()
+	log.Print("HTTP server stopped")
+	return errors.Join(runErr, shutdownErr)
 }
 
 func newHandler(ping func(context.Context) error) *http.ServeMux {
