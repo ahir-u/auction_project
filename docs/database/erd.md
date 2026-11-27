@@ -147,6 +147,6 @@ erDiagram
 - The bid ledger is append-only; `auctions.current_highest_bid_id` is a same-auction reference for English auctions, not a replacement for bid history.
 - The outcome is separate from the auction lifecycle. A selected winner is **not** a completed payment or order.
 - `auction_results.winning_bid_id` is nullable for unsold auctions and is checked against the same auction through a composite foreign key.
-- `notifications` is a supporting/later-MVP table. Future `orders` and `payments` are deliberately **not** included in the executable MVP schema.
+- `notifications` stores private inbox entries and read state for auction events. Orders and payments are future features.
 
 The diagram shows major columns only. **Use `schema.sql` for complete columns, constraints, indexes, and triggers.** Mermaid cardinality does not represent filtered indexes or transactional business rules.

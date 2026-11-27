@@ -38,7 +38,7 @@ The executable schema contains 15 tables. The first 13 form the v0.4 baseline.
 10. `bids` — accepted bid ledger with retry-idempotency keys.
 11. `auction_results` — exactly one result per finalized auction, once inserted.
 12. `auction_events` — append-only lifecycle audit trail.
-13. `notifications` — optional/later-MVP persisted user notifications.
+13. `notifications` — persistent private inbox for auction events and read state.
 14. `sessions` — expiring server-side authentication sessions, added in v0.5.
 15. `email_verification_tokens` — one outstanding verification token per user, added in v0.6.
 
@@ -178,6 +178,7 @@ read the current bid from current_highest_bid_id and enforce bidder and price ru
 INSERT bid using captured_time
 UPDATE current_highest_bid_id and updated_at
 INSERT bid_accepted audit event
+INSERT outbid notification for the displaced bidder when applicable
 COMMIT
 ```
 
@@ -196,6 +197,7 @@ INSERT one result with resolved_at
 UPDATE auction status to ended, closed_at and updated_at
 UPDATE listing to reserved for a winner, otherwise leave it available
 INSERT auction_finalized audit event with a NULL actor
+INSERT buyer result and eligible seller notifications
 COMMIT
 ```
 
@@ -203,7 +205,7 @@ Both transactions use fresh statements under their locks. Seller operations acqu
 
 The in-process worker uses the active deadline index to discover overdue English auctions even after downtime. It processes each candidate in a bounded transaction, revisits failures on later passes, and stops before the pool closes. An ended record is a no-op for competing workers. The winner reserves the listing pending a future sale workflow. Storefront suspension or later buyer ineligibility leaves already accepted bids intact.
 
-Commit the ledger, pointer, audit event and any result changes before returning success or publishing future live events. The [Auctions API](../api/auctions.md) describes retry and read behavior.
+The ledger, pointer, audit event and notifications commit together with any result and listing changes. Persistent notification inserts take user key-share locks compatible with the shared user locks in bidding and seller authorization. Seller recipient selection reads the authorization records without taking additional row locks. Public auction invalidations run after commit. See the [auctions API](../api/auctions.md) and [private notification API](../api/notifications.md).
 
 ### Cancellation
 

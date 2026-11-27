@@ -69,6 +69,8 @@ Compose stores photos in the `listing_images` named volume at the path set by `L
 
 The public auction-detail page subscribes to auction changes over WebSocket and reconciles through REST. Use the browser origin configured as `APP_BASE_URL` when opening the frontend. Without an override, the standard loopback Vite origins on port 5173 are accepted. [Real-time protocol, proxy setup and single-instance architecture](docs/api/realtime.md)
 
+Buyer and seller dashboards include a private notifications inbox for outbids and auction results. The inbox persists in PostgreSQL and the authenticated navigation refreshes the unread count through REST. [Notifications API and delivery guarantees](docs/api/notifications.md)
+
 ## Database migrations
 
 From the repository root, set up the local `.env` as described above and run the migration CLI through Docker Compose.

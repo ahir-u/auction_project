@@ -45,6 +45,7 @@ export default function AuthProvider({ children }) {
   const [session, setSession] = useState({ status: "loading", user: null });
   const pendingCheck = useRef(null);
   const mutatingSession = useRef(false);
+  const sessionChanges = useRef(null);
 
   const checkSession = useCallback(() => {
     pendingCheck.current?.abort();
@@ -69,6 +70,20 @@ export default function AuthProvider({ children }) {
     return () => pendingCheck.current?.abort();
   }, [checkSession]);
 
+  useEffect(() => {
+    if (typeof BroadcastChannel !== "function") return;
+    const channel = new BroadcastChannel("midas-auth-session");
+    sessionChanges.current = channel;
+    channel.onmessage = () => {
+      setSession({ status: "loading", user: null });
+      void checkSession();
+    };
+    return () => {
+      sessionChanges.current = null;
+      channel.close();
+    };
+  }, [checkSession]);
+
   function restoreSession() {
     setSession({ status: "loading", user: null });
     return checkSession();
@@ -90,6 +105,7 @@ export default function AuthProvider({ children }) {
           retryAt: Date.now() + (user.verification_retry_after_seconds ?? 0) * 1000,
         },
       });
+      sessionChanges.current?.postMessage("changed");
     } finally {
       mutatingSession.current = false;
     }

@@ -312,6 +312,25 @@ func TestEnglishAuctionStress(t *testing.T) {
 		t.Fatalf("ledger=%d accepted=%d highest bid=%d/%d pointer=%d", ledgerCount, len(accepted), winningID, winningAmount, pointer)
 	}
 	assertBidState(t, f, auction.ID, previousBidder, winningAmount, len(accepted))
+
+	var unmatched int
+	err = f.db.QueryRow(t.Context(), `
+		WITH transitions AS (
+			SELECT bidder_id, lead(amount_cents) OVER (ORDER BY id) AS amount FROM bids WHERE auction_id = $1
+		), expected AS (
+			SELECT bidder_id, amount FROM transitions WHERE amount IS NOT NULL
+		), actual AS (
+			SELECT user_id, (payload->>'amount_cents')::bigint FROM notifications
+			WHERE event_type = 'outbid' AND payload->>'auction_id' = $1::bigint::text
+		)
+		SELECT count(*) FROM (
+			(SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)
+			UNION ALL
+			(SELECT * FROM actual EXCEPT ALL SELECT * FROM expected)
+		) differences`, auction.ID).Scan(&unmatched)
+	if err != nil || unmatched != 0 {
+		t.Fatalf("outbid notifications disagreed with %d ledger transitions: %v", unmatched, err)
+	}
 	f.waitUntilDeadline(auction.ID)
 	if changed, err := f.auctions.finalizeAuction(t.Context(), auction.ID); !changed || err != nil {
 		t.Fatalf("stress finalization changed=%t, err=%v", changed, err)

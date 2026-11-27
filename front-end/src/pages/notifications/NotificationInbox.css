@@ -1,0 +1,79 @@
+.notification-inbox {
+  width: 100%;
+  padding-block: 0;
+}
+
+.notification-inbox .btn {
+  background: transparent;
+}
+
+.notification-inbox__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+}
+
+.notification-inbox__controls [aria-pressed="true"] {
+  background: var(--surface-hover);
+  border-color: var(--primary);
+}
+
+.notification-inbox__list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.notification-inbox__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 14px;
+  padding: 16px;
+}
+
+.notification-inbox__row + .notification-inbox__row {
+  border-top: 1px solid var(--border);
+}
+
+.notification-inbox__row > svg {
+  margin-top: 3px;
+  color: var(--primary-text);
+}
+
+.notification-inbox__row h2 {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.notification-inbox__row p {
+  margin: 3px 0 5px;
+}
+
+.notification-inbox__row time,
+.notification-inbox__unread {
+  font-size: 0.875rem;
+  color: var(--text-soft);
+}
+
+.notification-inbox__unread {
+  margin-inline-start: 12px;
+  color: var(--primary-text);
+  font-weight: 700;
+}
+
+@media (max-width: 560px) {
+  .notification-inbox__row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .notification-inbox__row > button {
+    grid-column: 2;
+  }
+}

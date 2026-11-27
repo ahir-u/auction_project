@@ -9,6 +9,7 @@ import (
 
 	"github.com/ahir-u/auction_project/backend/internal/auth"
 	"github.com/ahir-u/auction_project/backend/internal/httpapi"
+	"github.com/ahir-u/auction_project/backend/internal/notifications"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -165,7 +166,8 @@ func (s *Service) placeBid(ctx context.Context, id, bidderID int64, key string, 
 		if !bid.AcceptedAt.Before(*auction.EndsAt) {
 			return auctionExpired
 		}
-		if err := validateBidPrice(ctx, tx, auction, id, bidderID, amount); err != nil {
+		previousBidder, err := validateBidPrice(ctx, tx, auction, id, bidderID, amount)
+		if err != nil {
 			return err
 		}
 		bid.Amount = amount
@@ -183,6 +185,11 @@ func (s *Service) placeBid(ctx context.Context, id, bidderID int64, key string, 
 		if err := recordEvent(ctx, tx, id, &bidderID, "bid_accepted",
 			map[string]string{"bid_id": httpapi.IDString(bid.ID)}, bid.AcceptedAt); err != nil {
 			return err
+		}
+		if previousBidder != nil {
+			if err := notifications.RecordOutbid(ctx, tx, id, *previousBidder, amount, bid.AcceptedAt); err != nil {
+				return err
+			}
 		}
 		writing = true
 		return nil
@@ -207,40 +214,40 @@ func retryableBidError(err error) bool {
 	return errors.Is(err, context.DeadlineExceeded)
 }
 
-func validateBidPrice(ctx context.Context, tx pgx.Tx, auction lockedAuction, id, bidderID, amount int64) error {
-	var highest *int64
+func validateBidPrice(ctx context.Context, tx pgx.Tx, auction lockedAuction, id, bidderID, amount int64) (*int64, error) {
+	var highest, previousBidder *int64
 	if auction.HighestBidID != nil {
-		var previousBidder, previousAmount int64
+		var previousAmount int64
 		err := tx.QueryRow(ctx, "SELECT bidder_id, amount_cents FROM bids WHERE auction_id = $1 AND id = $2",
 			id, *auction.HighestBidID).Scan(&previousBidder, &previousAmount)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return inconsistentLedger
+			return nil, inconsistentLedger
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if previousBidder == bidderID {
-			return alreadyHighestBidder
+		if *previousBidder == bidderID {
+			return nil, alreadyHighestBidder
 		}
 		highest = &previousAmount
 	} else {
 		var hasBids bool
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM bids WHERE auction_id = $1)", id).Scan(&hasBids); err != nil {
-			return err
+			return nil, err
 		}
 		if hasBids {
-			return inconsistentLedger
+			return nil, inconsistentLedger
 		}
 	}
 
 	minimum := minimumBid(auction.StartingPrice, auction.MinimumIncrement, highest)
 	if minimum == nil {
-		return bidLimitReached
+		return nil, bidLimitReached
 	}
 	if amount < *minimum {
-		return bidTooLow
+		return nil, bidTooLow
 	}
-	return nil
+	return previousBidder, nil
 }
 
 func minimumBid(start, increment int64, highest *int64) *int64 {

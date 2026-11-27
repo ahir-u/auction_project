@@ -17,6 +17,7 @@ export default function SellerLayout() {
         <NavLink to="/seller/auctions/new" className={linkClass}>Start an auction</NavLink>
         <NavLink to="/seller/listings" className={linkClass}>My listings</NavLink>
         {seller.role === "owner" && <NavLink to="/seller/storefront" className={linkClass}>Storefront settings</NavLink>}
+        <NavLink to="/seller/notifications" className={linkClass}>Notifications</NavLink>
         <Link to={`/sellers/${seller.storefront_id}`}>Public profile</Link>
       </DashboardHeader>
       <div className="seller-marketplace"><Outlet /></div>
