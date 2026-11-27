@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ahir-u/auction_project/backend/internal/httpapi"
+	"github.com/ahir-u/auction_project/backend/internal/notifications"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -75,6 +76,9 @@ func (s *Service) finalizeAuction(ctx context.Context, id int64) (bool, error) {
 			details["winning_bid_id"] = httpapi.IDString(*auction.HighestBidID)
 		}
 		if err := recordEvent(ctx, tx, id, nil, "auction_finalized", details, resolvedAt); err != nil {
+			return err
+		}
+		if err := notifications.RecordAuctionResult(ctx, tx, id, listingID, outcome, price, resolvedAt); err != nil {
 			return err
 		}
 		finalized = true
